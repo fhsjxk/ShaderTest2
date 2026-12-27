@@ -1,8 +1,8 @@
-// {{SHADER_COMP}}
-#ifdef {{SHADER_COMP}}
+// SHADER_COMP
+#ifdef SHADER_COMP
 #include "/lib/atmosphere/all.glsl"
 
-uniform sampler2D {{IMG_TRANSMIT_LUT_SAMPLER}};
+uniform sampler2D sampler_transmit_lut;
 uniform vec3 sunDirection;
 uniform mat4 gbufferModelViewInverse;
 uniform mat4 gbufferProjectionInverse;
@@ -13,9 +13,9 @@ uniform float viewHeight;
 // is only allowed as an argument to imageStore/imageAtomic*. The slices are stacked
 // vertically (slice k owns rows [k*H/N, (k+1)*H/N)) and the three stored quantities
 // are laid out side by side, one third of the width each.
-layout({{IMG_FROXEL_FORMAT}}) uniform image2D {{IMG_FROXEL}};
+layout(rgba16f) uniform image2D img_froxel;
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
-const vec2 workGroupsRender = vec2({{FROXEL_WORKGROUPS}}, {{FROXEL_WORKGROUPS}});
+const vec2 workGroupsRender = vec2(0.054, 0.054);
 
 // Copy `value` into one data texel of a tile and, when this invocation sits on the
 // data border, into the padding texels that mirror it. Padding copies the nearest
@@ -25,7 +25,7 @@ const vec2 workGroupsRender = vec2({{FROXEL_WORKGROUPS}}, {{FROXEL_WORKGROUPS}})
 void storeTile(ivec2 groupOrigin, ivec2 innerSize, ivec2 local, vec4 value)
 {
     ivec2 c = ivec2(FROXEL_PADDING) + local;
-    imageStore({{IMG_FROXEL}}, groupOrigin + c, value);
+    imageStore(img_froxel, groupOrigin + c, value);
 
     bool atLeft   = local.x == 0;
     bool atRight  = local.x == innerSize.x - 1;
@@ -42,15 +42,15 @@ void storeTile(ivec2 groupOrigin, ivec2 innerSize, ivec2 local, vec4 value)
     int yB = FROXEL_PADDING - 1;
     int yT = FROXEL_PADDING + innerSize.y;
 
-    if (atLeft)   { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xL, c.y), value); }
-    if (atRight)  { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xR, c.y), value); }
-    if (atBottom) { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(c.x, yB), value); }
-    if (atTop)    { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(c.x, yT), value); }
+    if (atLeft)   { imageStore(img_froxel, groupOrigin + ivec2(xL, c.y), value); }
+    if (atRight)  { imageStore(img_froxel, groupOrigin + ivec2(xR, c.y), value); }
+    if (atBottom) { imageStore(img_froxel, groupOrigin + ivec2(c.x, yB), value); }
+    if (atTop)    { imageStore(img_froxel, groupOrigin + ivec2(c.x, yT), value); }
 
-    if (atLeft && atBottom)  { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xL, yB), value); }
-    if (atRight && atBottom) { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xR, yB), value); }
-    if (atLeft && atTop)     { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xL, yT), value); }
-    if (atRight && atTop)    { imageStore({{IMG_FROXEL}}, groupOrigin + ivec2(xR, yT), value); }
+    if (atLeft && atBottom)  { imageStore(img_froxel, groupOrigin + ivec2(xL, yB), value); }
+    if (atRight && atBottom) { imageStore(img_froxel, groupOrigin + ivec2(xR, yB), value); }
+    if (atLeft && atTop)     { imageStore(img_froxel, groupOrigin + ivec2(xL, yT), value); }
+    if (atRight && atTop)    { imageStore(img_froxel, groupOrigin + ivec2(xR, yT), value); }
 }
 
 // One invocation owns a whole screen-space column. Every slice is integrated from
@@ -59,7 +59,7 @@ void storeTile(ivec2 groupOrigin, ivec2 innerSize, ivec2 local, vec4 value)
 // samples instead of sharing a fixed budget with the near ones.
 void main()
 {
-    ivec2 atlasSize = imageSize({{IMG_FROXEL}});
+    ivec2 atlasSize = imageSize(img_froxel);
     ivec2 tileSize  = ivec2(atlasSize.x / 3, atlasSize.y / FROXEL_SLICES);
     ivec2 innerSize = tileSize - 2 * FROXEL_PADDING;
     ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
@@ -124,7 +124,7 @@ void main()
 
             for (int s = 0; s < steps; ++s)
             {
-                integrateAerialStep({{IMG_TRANSMIT_LUT_SAMPLER}}, sunDirN, rayOrigin, rayDir,
+                integrateAerialStep(sampler_transmit_lut, sunDirN, rayOrigin, rayDir,
                                     (float(s) + 0.5) * stepKm, stepKm,
                                     rayleighPhaseVal, aerosolPhaseVal,
                                     single, multi, transmittance);

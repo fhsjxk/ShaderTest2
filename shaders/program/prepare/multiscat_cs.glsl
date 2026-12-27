@@ -3,15 +3,15 @@
 // scattering. The define has to precede every include.
 #define MULTISCAT_BUILD 1
 
-// {{SHADER_COMP}}
-#ifdef {{SHADER_COMP}}
+// SHADER_COMP
+#ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
 #include "/lib/atmosphere/all.glsl"
 
-uniform sampler2D {{IMG_TRANSMIT_LUT_SAMPLER}};
+uniform sampler2D sampler_transmit_lut;
 uniform vec3 sunDirection;
 
-layout({{IMG_MULTISCAT_FORMAT}}) uniform writeonly image2D {{IMG_MULTISCAT}};
+layout(rgba16f) uniform writeonly image2D img_multiscat;
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 const ivec2 MULTISCAT_SIZE = ivec2({{IMG_MULTISCAT_SIZE_X}}, {{IMG_MULTISCAT_SIZE_Y}});
 // Literal, not an expression: Iris parses ConstDirective with a plain numeric
@@ -65,7 +65,7 @@ void main()
             vec3 dir = vec3(cos(theta) * sin(phi), sin(theta) * sin(phi), cos(phi));
 
             vec34 transfer;
-            vec34 radiance = computeInscatteringCore({{IMG_TRANSMIT_LUT_SAMPLER}}, sunDirN,
+            vec34 radiance = computeInscatteringCore(sampler_transmit_lut, sunDirN,
                                                      dir, altitude, transfer);
 
             sumRadiance += radiance;
@@ -87,6 +87,10 @@ void main()
     // consumer, exactly as it is for single scattering.
     psi = psi / max(SUN_IRRADIANCE, vec34(1e-6));
 
-    imageStore({{IMG_MULTISCAT}}, texel, vec4(psi.rgb, 1.0));
+    #ifdef ENABLE_SPECTRAL
+    imageStore(img_multiscat, texel, psi);
+    #else
+    imageStore(img_multiscat, texel, vec4(psi, 1.0));
+    #endif
 }
 #endif

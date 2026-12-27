@@ -1,5 +1,5 @@
-// {{SHADER_COMP}}
-#ifdef {{SHADER_COMP}}
+// SHADER_COMP
+#ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
 #include "/lib/utility/color.glsl"
 #include "/lib/universal/buffers.glsl"

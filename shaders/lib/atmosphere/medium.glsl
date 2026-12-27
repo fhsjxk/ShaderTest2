@@ -15,7 +15,7 @@ float aerosolDensityProfile(float h)
 {
     return (AEROSOL_MIE_AMP_FAST * exp(-h / AEROSOL_MIE_SCALE_FAST)
           + AEROSOL_MIE_AMP_SLOW * exp(-h / AEROSOL_MIE_SCALE_SLOW))
-         / (AEROSOL_MIE_AMP_FAST + AEROSOL_MIE_AMP_SLOW) * 0.3;
+         / (AEROSOL_MIE_AMP_FAST + AEROSOL_MIE_AMP_SLOW);
 }
 #else
 float aerosolDensityProfile(float h)

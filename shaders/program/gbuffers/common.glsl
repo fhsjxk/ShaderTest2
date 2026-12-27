@@ -1,5 +1,5 @@
-// {{SHADER_FRAG}}
-#ifdef {{SHADER_FRAG}}
+// SHADER_FRAG
+#ifdef SHADER_FRAG
 #include "/lib/prelude.glsl"
 
 uniform sampler2D gtexture;
@@ -20,9 +20,9 @@ layout(location = 0) out vec4 outBaseColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outLighting0;
 
-// 非常多临时代码，所以在多次重构，这里部分是规范的部分是临时的
+/// 非常多临时代码，所以在多次重构，这里部分是规范的部分是临时的
 
-// 顶线到像素的变量的这名字也是随便起的
+/// 顶线到像素的变量的这名字也是随便起的
 // in vec2 texcoord;
 // in vec3 color;
 // in vec3 normal;
@@ -60,8 +60,8 @@ void main()
 }
 #endif
 
-// {{SHADER_VERT}}
-#ifdef {{SHADER_VERT}}
+// SHADER_VERT
+#ifdef SHADER_VERT
 #include "/lib/prelude.glsl"
 
 uniform mat4 gbufferModelViewInverse;

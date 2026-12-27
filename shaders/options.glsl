@@ -43,7 +43,7 @@
 #define GAMMA 2.2 // [2.2]
 
 
-// 选项后面的[1.0 1.25 1.5 1.75 2.0 2.5 3.0 4.0]应该允许程序化生成，在构建脚本中添加这个功能，允许选项密度指数级/幂级分布，以及高斯分布、smoothstep分布等
+/// 选项后面的[1.0 1.25 1.5 1.75 2.0 2.5 3.0 4.0]应该允许程序化生成，在构建脚本中添加这个功能，允许选项密度指数级/幂级分布，以及高斯分布、smoothstep分布等
 
 // ── DEV ──────────────────────────────────────────────────────
 // Write-side guard level for half-float buffers, see lib/utility/guards.glsl.
@@ -84,7 +84,7 @@
 // 1.0 / 1.0 is the fitted preset. Values far above 2.0 leave the calibrated AOD
 // range (0.908 is the last bin) and the interpolation clamps, so the sky stops
 // getting hazier and starts looking flat.
-#define AEROSOL_DENSITY_MULT   1.0 // [0.25 0.35 0.5 0.65 0.8 1.0 1.25 1.5 2.0 2.5 3.0 4.0]
+#define AEROSOL_DENSITY_MULT   0.1 // [0.25 0.35 0.5 0.65 0.8 1.0 1.25 1.5 2.0 2.5 3.0 4.0]
 #define AEROSOL_HEIGHT_STRETCH 1.0 // [0.5 0.65 0.8 1.0 1.25 1.5 2.0]
 
 // ── Tone mapping ─────────────────────────────────

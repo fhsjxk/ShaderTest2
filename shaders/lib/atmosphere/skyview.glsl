@@ -10,28 +10,23 @@
 #include "/lib/atmosphere/constants.glsl"
 #include "/lib/atmosphere/scene.glsl"
 
-vec3 sampleSkyViewLUT(sampler2D skyViewLUT, vec3 viewDir, float viewHeight)
+// Both passes use world directions. The horizon separates the two latitude bands.
+vec3 skyViewDirection(vec2 uv)
 {
-    // Horizon sits at SKYVIEW_GROUND_FRACTION; above it the V axis is remapped
-    // linearly onto the sky half of the LUT, below it onto the ground half.
-    float r  = PLANET_RADIUS_KM + viewHeight;
-    float Vh = sqrt(max(0.0, r * r - PLANET_RADIUS_KM * PLANET_RADIUS_KM));
-    float thetaHorizon = acos(clamp(Vh / r, 0.0, 1.0));
+    float h = SKYVIEW_GROUND_FRACTION;
+    float latitude = (uv.y - h) / (uv.y < h ? h : 1.0 - h) * (0.5 * PI);
+    float phi = (uv.x - 0.5) * (2.0 * PI);
+    return vec3(cos(latitude) * cos(phi), sin(latitude), cos(latitude) * sin(phi));
+}
 
-    float phi   = atan(viewDir.z, viewDir.x) + PI;
-    float theta = acos(clamp(viewDir.y, -1.0, 1.0));
-
-    float v;
-    if (theta > thetaHorizon)
-    {
-        v = SKYVIEW_GROUND_FRACTION * (1.0 - (theta - thetaHorizon) / max(PI - thetaHorizon, EPS));
-    }
-    else
-    {
-        v = SKYVIEW_GROUND_FRACTION + (1.0 - theta / max(thetaHorizon, EPS)) * (1.0 - SKYVIEW_GROUND_FRACTION);
-    }
-    vec2 uv = vec2(phi / (2.0 * PI), clamp(v, 0.0, 1.0));
-    return texture(skyViewLUT, uv).rgb;
+vec3 sampleSkyViewLUT(sampler2D skyViewLUT, vec3 dir)
+{
+    float h = SKYVIEW_GROUND_FRACTION;
+    float latitude = asin(clamp(dir.y, -1.0, 1.0)) / (0.5 * PI);
+    float v = h + latitude * (latitude < 0.0 ? h : 1.0 - h);
+    float u = dot(dir.xz, dir.xz) > 0.0 ? atan(dir.z, dir.x) / (2.0 * PI) + 0.5 : 0.5;
+    float halfTexel = 0.5 / float(textureSize(skyViewLUT, 0).y);
+    return textureLod(skyViewLUT, vec2(u, clamp(v, halfTexel, 1.0 - halfTexel)), 0.0).rgb;
 }
 
 #endif

@@ -1,5 +1,5 @@
-// {{SHADER_FRAG}}
-#ifdef {{SHADER_FRAG}}
+// SHADER_FRAG
+#ifdef SHADER_FRAG
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
 
@@ -126,8 +126,8 @@ void main()
 }
 #endif
 
-// {{SHADER_VERT}}
-#ifdef {{SHADER_VERT}}
+// SHADER_VERT
+#ifdef SHADER_VERT
 out vec2 texcoord;
 
 void main()

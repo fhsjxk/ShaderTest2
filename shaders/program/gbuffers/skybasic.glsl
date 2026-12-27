@@ -1,5 +1,5 @@
-// {{SHADER_FRAG}}
-#ifdef {{SHADER_FRAG}}
+// SHADER_FRAG
+#ifdef SHADER_FRAG
 #include "/lib/prelude.glsl"
 
 uniform sampler2D starColorTex;
@@ -15,7 +15,7 @@ const float STAR_DISC_INNER   = 0.1;
 const float STAR_DISC_OUTER   = 0.5;
 const float STAR_BRIGHTNESS   = 0.05;
 
-// 也是临时为了出效果的
+/// 也是临时为了出效果的
 
 void main()
 {
@@ -29,8 +29,8 @@ void main()
 }
 #endif
 
-// {{SHADER_VERT}}
-#ifdef {{SHADER_VERT}}
+// SHADER_VERT
+#ifdef SHADER_VERT
 
 void main()
 {
@@ -38,8 +38,8 @@ void main()
 }
 #endif
 
-// {{SHADER_GEOM}}
-#ifdef {{SHADER_GEOM}}
+// SHADER_GEOM
+#ifdef SHADER_GEOM
 #include "/lib/prelude.glsl"
 
 layout(triangles) in;

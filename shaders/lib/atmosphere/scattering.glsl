@@ -34,7 +34,7 @@
 // interface: an angular distribution the caller multiplies by sigma_s.
 
 #if MULTISCATTERING_METHOD == 1 && !defined(MULTISCAT_BUILD)
-uniform sampler2D {{IMG_MULTISCAT_SAMPLER}};
+uniform sampler2D sampler_multiscat;
 const ivec2 MULTISCAT_SIZE = ivec2({{IMG_MULTISCAT_SIZE_X}}, {{IMG_MULTISCAT_SIZE_Y}});
 
 // Psi_ms, divided by the solar irradiance at build time so this stays a pure
@@ -47,7 +47,7 @@ vec34 sampleMultiScatteringLUT(float sunCosZenith, float altitudeKm)
     // the bilinear footprint leaks past the first and last texel of the axis.
     vec2 uv = (unit + 0.5 / vec2(MULTISCAT_SIZE))
               * (vec2(MULTISCAT_SIZE) / (vec2(MULTISCAT_SIZE) + 1.0));
-    return texture({{IMG_MULTISCAT_SAMPLER}}, uv).rgb;
+    return vec34(texture(sampler_multiscat, uv));
 }
 #endif
 
@@ -79,8 +79,8 @@ vec34 multiScattering(sampler2D transmitLUT, float cosTheta, float normalizedAlt
 
     // Higher orders as one lobe: 1/6 of the peak at 90 deg to the sun, rising
     // towards it. The 0.01 sets the overall share of the light that comes back.
-    // vec34这个名字要改，因为目前这东西只根据ENABLE_SPECTRAL宏来决定是vec3还是vec4，没有通用性，但名字很像通用的东西，这就是一个临时遗留
-    // 下面一行代码实际比较hacky的视觉拟合，需要改，但效果是需要的，后期会使用sebh的多重散射lut方案或者预计算方案
+    /// vec34这个名字要改，因为目前这东西只根据ENABLE_SPECTRAL宏来决定是vec3还是vec4，没有通用性，但名字很像通用的东西，这就是一个临时遗留
+    /// 下面一行代码实际比较hacky的视觉拟合，需要改，但效果是需要的，后期会使用sebh的多重散射lut方案或者预计算方案
     vec34 multiScatterColor = mix(mix(RAYLEIGH_MULTISCATTER_TINT, vec34(0.7), 0.7), RAYLEIGH_MULTISCATTER_TINT, smoothstep(0.05, 0.33, cosTheta) + 0.7 * smoothstep(0.02, -0.08, cosTheta));
     vec34 approxMulti = 0.01 * multiScatterColor / (1.0 + 5.0 * exp(-17.92 * cosTheta));
 

@@ -1,10 +1,10 @@
-// {{SHADER_COMP}}
-#ifdef {{SHADER_COMP}}
+// SHADER_COMP
+#ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
 #include "/lib/atmosphere/all.glsl"
 
-uniform sampler2D {{IMG_TRANSMIT_LUT_SAMPLER}};
+uniform sampler2D sampler_transmit_lut;
 uniform vec3 sunDirection;
 
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
@@ -22,7 +22,7 @@ void main()
     vec3 sunDir = normalize(sunDirection);
     float eyeRadius = cameraRadiusKm();
 
-    vec34 trans = transmittanceFromLUT({{IMG_TRANSMIT_LUT_SAMPLER}}, eyeRadius,
+    vec34 trans = transmittanceFromLUT(sampler_transmit_lut, eyeRadius,
                                        clamp(sunDir.y, -1.0, 1.0));
 
     // Same two steps sunTransmittanceAt()/sunIrradianceRGB() used to repeat for

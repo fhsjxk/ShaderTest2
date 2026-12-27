@@ -2,7 +2,7 @@
 #define SETTINGS
 
 // Iris built-in constants. Values that must agree with the pack layout live in
-// build.py instead (see RT_LIST / IMG_LIST).
+// build.py (RT_LIST) and shaders.properties (custom images).
 
 const float sunPathRotation = -30.0;
 

@@ -31,8 +31,8 @@
 
 // Slice count, padding and the atlas' three channel groups, injected by the build
 // so the layout, the build pass and the sampling pass cannot drift apart.
-#define FROXEL_SLICES {{FROXEL_SLICES}}
-#define FROXEL_PADDING {{FROXEL_PADDING_PX}}
+#define FROXEL_SLICES 16
+#define FROXEL_PADDING 1
 
 // Depth span of the stack: 16 slices at 8 km each, the same 128 km the reference
 // uses. It is a fixed number, not a function of the render distance, because the

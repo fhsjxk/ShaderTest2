@@ -16,10 +16,10 @@
 // attenuated by the transmittance LUT; only these two sources live here.
 
 
-// 这些值最终应该暴露给用户调整，所以迁移到shaders/options.glsl中
+/// 这些值最终应该暴露给用户调整，所以迁移到shaders/options.glsl中
 
 // Clear-sky horizontal illuminance at midday, lux (10-20 klx on a clear day).
-const float SKY_ILLUMINANCE_LUX = 15000.0; // 临时
+const float SKY_ILLUMINANCE_LUX = 15000.0; /// 临时
 
 // Illuminance from one full-strength block light, lux. A hand-held flame is of
 // the order of 20 lux at close range; Minecraft's lightmap is used as the
@@ -29,9 +29,10 @@ const float BLOCK_LIGHT_ILLUMINANCE_LUX = 20.0;
 // ── Surface ─────────────────────────────────────────────────
 // Placeholder material: there is no roughness/metalness input yet, so every
 // surface uses the same dielectric parameters.
-const float SURFACE_ROUGHNESS = 0.75; // 临时
-const vec3  SURFACE_F0        = vec3(0.04);   // dielectric reflectance (~4%) // 临时
-const float SURFACE_F90       = 0.3; // 临时
+const float SURFACE_ROUGHNESS = 0.75; /// 临时
+// Dielectric reflectance (~4%).
+const vec3  SURFACE_F0        = vec3(0.04); /// 临时
+const float SURFACE_F90       = 0.3; /// 临时
 
 // ── Fake GI (medium quality) ────────────────────────────────
 // Stands in for the light a real GI solution would bounce from the surroundings

@@ -1,7 +1,7 @@
 // Shadow pass: writes the alpha-tested depth used by the shadow map.
 
-// {{SHADER_FRAG}}
-#ifdef {{SHADER_FRAG}}
+// SHADER_FRAG
+#ifdef SHADER_FRAG
 #include "/lib/lighting/shadow.glsl"
 
 uniform sampler2D gtexture;
@@ -18,8 +18,8 @@ void main()
 }
 #endif
 
-// {{SHADER_VERT}}
-#ifdef {{SHADER_VERT}}
+// SHADER_VERT
+#ifdef SHADER_VERT
 #include "/lib/lighting/shadow.glsl"
 
 out float alpha;

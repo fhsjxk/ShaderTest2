@@ -16,8 +16,8 @@
 //   They are given as m^-1 in that reference and converted here.
 
 
-// 气溶胶常量最终为基准值，最终实际值会随天气变化，暂时不用动，这些值也需要暴露给用户调整
-// 目前各种宏的命名比较乱，比如“ENABLE_SPECTRAL”和“PHYSICAL_PARAM”（不仅这个例子）命名规则不统一，需要调整这些，需要可以从命名看出属于哪个部分
+/// 气溶胶常量最终为基准值，最终实际值会随天气变化，暂时不用动，这些值也需要暴露给用户调整
+/// 目前各种宏的命名比较乱，比如“ENABLE_SPECTRAL”和“PHYSICAL_PARAM”（不仅这个例子）命名规则不统一，需要调整这些，需要可以从命名看出属于哪个部分
 
 #ifndef ATMOSPHERE_CONSTANTS
 #define ATMOSPHERE_CONSTANTS
@@ -38,7 +38,7 @@ const float ATMOSPHERE_RADIUS_KM    = PLANET_RADIUS_KM + ATMOSPHERE_THICKNESS_KM
 // sea level is 0 km and a 100-block hill is 2 km. Everything that mixes blocks
 // with the atmosphere -- altitudes and view distances alike -- must use this.
 const float MC_SEA_LEVEL    = 64.0;
-const float KM_PER_BLOCK    = 0.005; //这是一个大气比例缩放，而非km每方块，每方块总是是1m，将其与FOG_DISTANCE_SCALE统一成一个参数
+const float KM_PER_BLOCK    = 0.005; /// 这是一个大气比例缩放，而非km每方块，每方块总是是1m，将其与FOG_DISTANCE_SCALE统一成一个参数
 const float MIN_ALTITUDE_KM = 0.001;
 
 float altitudeFromEyePosition(float eyePosition)
@@ -107,59 +107,57 @@ const float OZONE_HALF_THICKNESS_KM = 35.66 * 0.5;
 #ifdef PHYSICAL_PARAM
 const vec3 SUN_IRRADIANCE = vec3(1.0999, 0.9762, 0.9421) * SUN_ILLUMINANCE_LUX / NITS_PER_UNIT;
 
-const vec3 RAYLEIGH_SCATTERING_BASE = vec3(5.8283e-03, 1.1973e-02, 2.7963e-2);
-
-// The blue coefficient comes out of the sRGB matrix fit as -1.10e-7 m^-1, which is
-// a fitting artefact (ozone cannot amplify blue). Clamped to 0 so the extinction
-// stays monotone; the true blue value is ~1e-9, far below anything visible.
-const vec3 OZONE_ABSORPTION_BASE = vec3(2.3043e-03, 1.4997e-03, 0.0);
-
-const vec3 AEROSOL_SCATTERING_BASE = vec3(6.3834e-02, 7.0709e-02, 8.0580e-02);
-const vec3 AEROSOL_ABSORPTION_BASE = vec3(2.6559e-03, 3.1177e-03, 3.8365e-03);
-
 const vec3 GROUND_ALBEDO = vec3(10.0, 40.0, 100.0) / 255.0;
 
 const vec3 RAYLEIGH_MULTISCATTER_TINT = vec3(0.2, 0.35, 1.0);
 
-const float MOLECULAR_HEIGHT_SCALE_KM = 8.455;
-const float AEROSOL_HEIGHT_SCALE_KM   = 1.2;
+// Vestigial in this branch: the two-term Mie profile below replaces it. Kept
+// because every other consumer of the name expects it to exist.
+const float AEROSOL_HEIGHT_SCALE_KM = 1.2;
 
-const float OZONE_PEAK_ALTITUDE_KM  = 22.38;
-const float OZONE_HALF_THICKNESS_KM = 35.38 * 0.5;
+// ── BEGIN GENERATED: tools/sync_atmosphere.py ───
+// Everything between these markers is rewritten wholesale from the OPAC fitting
+// project's realtime_params.json. Do not edit by hand -- run the script. Values
+// are m^-1 * 1000 = km^-1, matching the rest of the library.
+const vec3 RAYLEIGH_SCATTERING_BASE = vec3(0.00601712860943, 0.012086983197, 0.0284368262585);
 
-// ── Aerosol optics from the OPAC fit ────────────────────────
-// One preset, four AOD bins. The preset is the "mine" mixture at RH 50 %; the
-// bins are spaced geometrically so linear interpolation between neighbours stays
-// within ~3 % of a direct Monte Carlo evaluation inside the range.
-//
-// AOD(550 nm) = AEROSOL_DENSITY_MULT * AEROSOL_HEIGHT_STRETCH * AEROSOL_AOD_PRESET
-//
-// i.e. the density multiplier scales the whole column and the stretch scales the
-// scale height, so the two together decide how much aerosol the ray sees.
-const float AEROSOL_AOD_PRESET = 0.09079376247147974;
+// Ozone blue was negative in the fit (an sRGB matrix artefact) and is clamped to 0.
+const vec3 OZONE_ABSORPTION_BASE = vec3(0.00223168233617, 0.00151533897438, 0.0);
 
-const float AEROSOL_AOD_BIN_0 = 0.04539688123573986;
-const float AEROSOL_AOD_BIN_1 = 0.12322609416475905;
-const float AEROSOL_AOD_BIN_2 = 0.33448708082500478;
-const float AEROSOL_AOD_BIN_3 = 0.90793762471479722;
+const vec3 AEROSOL_SCATTERING_BASE = vec3(0.169321650805, 0.219196818679, 0.297070435627);
+const vec3 AEROSOL_ABSORPTION_BASE = vec3(0.0575350474586, 0.0693296811661, 0.0883503263589);
 
-// Energy gain standing in for aerosol-vs-aerosol multiple scattering:
-// k = total scattered / single scattered, per AOD bin. Applied once to the whole
-// single-scattering integral, which is why the phase table below carries no gain
-// of its own.
-const vec3 AEROSOL_GAIN_BIN_0 = vec3(1.05458, 1.05204, 1.04928);
-const vec3 AEROSOL_GAIN_BIN_1 = vec3(1.13562, 1.14109, 1.14088);
-const vec3 AEROSOL_GAIN_BIN_2 = vec3(1.37241, 1.37027, 1.36646);
-const vec3 AEROSOL_GAIN_BIN_3 = vec3(2.13996, 2.17290, 2.12768);
+const float MOLECULAR_HEIGHT_SCALE_KM = 8.45463009499;
+const float OZONE_PEAK_ALTITUDE_KM  = 22.3823071248;
+const float OZONE_HALF_THICKNESS_KM = 17.6906805552;
 
-// Two-term Mie profile: a dense boundary layer over a thin free-troposphere
-// background. The amplitudes are divided out so that rho(0) = 1, which is what
-// keeps the column AOD equal to the fitted value.
-const float AEROSOL_MIE_AMP_FAST   = 1.0557;
-const float AEROSOL_MIE_SCALE_FAST = 1.029;
-const float AEROSOL_MIE_AMP_SLOW   = 0.0154;
-const float AEROSOL_MIE_SCALE_SLOW = 10.258;
+// AOD(550 nm) = AEROSOL_DENSITY_MULT * AEROSOL_HEIGHT_STRETCH * this.
+const float AEROSOL_AOD_PRESET = 0.40637362185;
 
+// AOD bin edges of the phase table. Interpolate linearly between neighbours;
+// picking the nearest bin makes the sky jump as the sliders move.
+const float AEROSOL_AOD_BIN_0 = 0.203186810925;
+const float AEROSOL_AOD_BIN_1 = 0.551533859034;
+const float AEROSOL_AOD_BIN_2 = 1.49709322311;
+const float AEROSOL_AOD_BIN_3 = 4.0637362185;
+
+// k = total scattered / single scattered, per AOD bin. Covers aerosol-vs-aerosol
+// multiple scattering only, applied once to the single-scattering integral.
+const vec3 AEROSOL_GAIN_BIN_0 = vec3(1.26113921002, 1.2569088445, 1.25323388882);
+const vec3 AEROSOL_GAIN_BIN_1 = vec3(1.71952009141, 1.6894839047, 1.68735215849);
+const vec3 AEROSOL_GAIN_BIN_2 = vec3(3.57057908192, 3.55752261812, 3.52447399978);
+const vec3 AEROSOL_GAIN_BIN_3 = vec3(29.8320920785, 30.7318941504, 30.284935242);
+
+// Two-term Mie profile. The amplitudes are divided out at use so rho(0) = 1,
+// which is what keeps the column AOD equal to the fitted value.
+const float AEROSOL_MIE_AMP_FAST   = 0.722530531534;
+const float AEROSOL_MIE_SCALE_FAST = 1.2247625609;
+const float AEROSOL_MIE_AMP_SLOW   = 0.277469468466;
+const float AEROSOL_MIE_SCALE_SLOW = 2.0;
+// ── END GENERATED ───────────────────────────────────────────────────────────
+
+// AOD(550 nm) at the current slider positions. The phase table and the gain are
+// both indexed by this, so the angular look follows the amount of aerosol.
 float aerosolAOD550()
 {
     return AEROSOL_DENSITY_MULT * AEROSOL_HEIGHT_STRETCH * AEROSOL_AOD_PRESET;
