@@ -6,7 +6,7 @@ from check_pack import build, expand
 root = build.SOURCE
 ctx = moderngl.create_standalone_context(require=430)
 print(ctx.info['GL_RENDERER'])
-prefix = '#version 430\n#define COMPUTE_STARS\nconst float sunPathRotation=-30.;\n'
+prefix = '#version 430\nconst float sunPathRotation=-30.;\n'
 
 
 def kernel(name):
@@ -24,7 +24,7 @@ layout(local_size_x=8,local_size_y=8) in;
 layout(std430,binding=3) buffer Test { vec4 result[]; };
 void main(){
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
-    result[int(viewWidth)*p.y+p.x]=vec4(resolveStars(p),1);
+    result[int(viewWidth)*p.y+p.x]=vec4(resolveStars(p,vec2(viewWidth,viewHeight)),1);
 }""")
 bins = ctx.buffer(reserve=9437184)
 bins.bind_to_storage_buffer(2)

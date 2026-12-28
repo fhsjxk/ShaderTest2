@@ -7,9 +7,7 @@ uniform sampler2D causticShallowTex;
 #define WATER_DEEP_PATTERN
 uniform sampler2D causticDeepTex;
 #endif
-uniform ivec3 cameraPositionInt;
-uniform vec3 cameraPositionFract;
-uniform float frameTimeCounter;
+#include "/lib/water/animation.glsl"
 
 // Periodic world coordinates, two moving lookups. Red-channel means were
 // measured on the original PNGs. Normalization keeps the mean gain near one.

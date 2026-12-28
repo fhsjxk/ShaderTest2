@@ -6,11 +6,14 @@
 
 #include "/lib/prelude.glsl"
 
-// Auto exposure state: written by setup1 (seed) and composite2 (adaptation),
+// Auto exposure state: written by setup1 (seed) and composite3 (adaptation),
 // read by the final pass when applying the exposure.
 layout(std430, binding = 0) buffer ExposureBlock
 {
     float exposure;
+    float flareR;
+    float flareG;
+    float flareB;
 } exposureBlock;
 
 // prepare5 writes the active shadow light, sky irradiance and camera state.

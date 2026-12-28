@@ -1,5 +1,6 @@
 #ifndef MATERIALS_RAIN
 #define MATERIALS_RAIN
+#include "/lib/prelude.glsl"
 #include "/lib/materials/vanilla.glsl"
 
 uniform ivec3 cameraPositionInt;

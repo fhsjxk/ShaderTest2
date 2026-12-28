@@ -1,6 +1,6 @@
 // SHADER_COMP
 #ifdef SHADER_COMP
-#include "/lib/prelude.glsl"
+#include "/lib/post/bloom.glsl"
 
 // Tent upsample of one bloom level into the next finer one. The finer level
 // already holds its own downsample result, so this pass accumulates:
@@ -39,25 +39,11 @@ void main()
     vec2 uv    = (vec2(pixelCoordinate) + 0.5) / vec2(dstSize);
     vec2 texel = 1.0 / vec2(textureSize(BLOOM_SRC, 0)) * max(BLOOM_SPREAD, 1.0);
 
-    // 3x3 tent: weights 1-2-1 per axis, normalised by 16. BLOOM_SPREAD widens
-    // the taps so the cascade reaches far enough across the screen; the source
-    // levels are already blurred, so the bilinear filter fills the gaps.
-    vec3 sum = vec3(0.0);
-    for (int y = -1; y <= 1; ++y)
-    {
-        for (int x = -1; x <= 1; ++x)
-        {
-            float wx = (x == 0) ? 2.0 : 1.0;
-            float wy = (y == 0) ? 2.0 : 1.0;
-            sum += texture(BLOOM_SRC, uv + vec2(x, y) * texel).rgb * wx * wy;
-        }
-    }
-
-    vec3 accumulated = imageLoad(BLOOM_DST_IMG, pixelCoordinate).rgb;
-    // Bounded per write: the sum of the levels is the one place in this chain
-    // that can grow without an obvious ceiling, and an inf here would smear over
-    // the whole screen through the next tent taps.
-    imageStore(BLOOM_DST_IMG, pixelCoordinate,
-               vec4(guardHalf(accumulated + sum / 16.0), 1.0));
+    vec4 coarse = upsampleTent(BLOOM_SRC, uv, texel);
+    vec3 fine = imageLoad(BLOOM_DST_IMG, pixelCoordinate).rgb;
+    // A running mean avoids overflow from summing several bright FP16 levels.
+    float count = coarse.a + 1.0;
+    vec3 mean = mix(fine, coarse.rgb, coarse.a / count);
+    imageStore(BLOOM_DST_IMG, pixelCoordinate, vec4(guardHalf(mean), count));
 }
 #endif

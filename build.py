@@ -19,7 +19,7 @@ class RT(NamedTuple):
 
 
 # Ordered colortex bindings. Keep RENDERTARGETS, layout and size literals in sync.
-# RT_SPECULAR and RT_VERTEX_LIGHT get slots when their producers land.
+# Optional vertex lighting uses slot 15, declared in lib/rt_formats.glsl.
 BLOOM_LEVELS = 10
 RT_LIST = [
     RT("RT_ALBEDO", "RGBA8"),
@@ -34,7 +34,7 @@ for level in range(1, BLOOM_LEVELS + 1):
 
 
 GBUFFER_VARIANTS = [
-    "basic", "line", "textured", "textured_lit", "skybasic", "skytextured",
+    "basic", "line", "textured", "textured_lit", "skytextured",
     "clouds", "terrain", "damagedblock", "block", "beaconbeam",
     "entities", "armor_glint", "spidereyes", "hand",
     "weather", "water", "hand_water",
@@ -53,11 +53,12 @@ COMPUTE = {
     "prepare7": "prepare/star_project",
     "prepare8": "prepare/sky_specular",
     "deferred1": "deferred/sky",
-    "deferred1_a": "deferred/clouds",
     "deferred2": "deferred/lighting",
     "composite": "post/taa",
-    "composite1": "post/exposure/measure",
-    "composite2": "post/exposure/adapt",
+    "composite_a": "volume/integrate",
+    "composite1": "volume/resolve",
+    "composite2": "post/exposure/measure",
+    "composite3": "post/exposure/adapt",
 }
 
 
@@ -116,7 +117,7 @@ def copy_sources(out, values):
 def generate_entries(out, values):
     world = out / "world0"
     world.mkdir()
-    extensions = {"frag": "fsh", "vert": "vsh", "geom": "gsh", "comp": "csh"}
+    extensions = {"frag": "fsh", "vert": "vsh", "comp": "csh"}
 
     def emit(slot, source, stages, *defines):
         if not (out / "program" / source).is_file():
@@ -132,15 +133,14 @@ def generate_entries(out, values):
         source = f"gbuffers/{variant}.glsl"
         if not (out / "program" / source).is_file():
             source = "gbuffers/common.glsl"
-        stages = (*graphics, "geom") if variant == "skybasic" else graphics
-        emit(f"gbuffers_{variant}", source, stages, "GBUFFER_" + variant.upper())
+        emit(f"gbuffers_{variant}", source, graphics, "GBUFFER_" + variant.upper())
     emit("shadow", "shadow/shadow.glsl", graphics)
     for slot, source in COMPUTE.items():
         emit(slot, source + "_cs.glsl", ("comp",))
 
     # Level zero is HDR. Downsample to the last level, then accumulate back to 1.
     chain = ["RT_HDR"] + [f"RT_BLOOM{i}" for i in range(1, BLOOM_LEVELS + 1)]
-    slot = 3
+    slot = 4
     for direction, levels in (("down", range(BLOOM_LEVELS)),
                               ("up", range(BLOOM_LEVELS - 1, 0, -1))):
         for level in levels:

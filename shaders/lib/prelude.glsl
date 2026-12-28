@@ -16,7 +16,4 @@
 #include "/lib/utility/guards.glsl"
 #include "/lib/rt_formats.glsl"
 
-// Alpha cutout threshold used by both the gbuffer and the shadow pass.
-const float ALPHA_TEST_THRESHOLD = 0.52;
-
 #endif

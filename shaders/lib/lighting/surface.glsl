@@ -2,6 +2,7 @@
 #define LIGHTING_SURFACE
 #include "/lib/prelude.glsl"
 #include "/lib/lighting/material.glsl"
+#include "/lib/lighting/block_light.glsl"
 #include "/lib/lighting/brdf.glsl"
 #include "/lib/lighting/sky_specular.glsl"
 #include "/lib/universal/buffers.glsl"
@@ -54,7 +55,7 @@ vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView) {
 
     // Approximate directionless block light as uniform incident radiance.
     // It reaches conductors via the same DFG term, independent of skylight.
-    float block = luxToUnits(BLOCK_LIGHT_ILLUMINANCE_LUX)*s.blockLight; /// 方块光照也是临时的
+    float block = blockIrradiance(s.blockLight); /// 方块光照也是临时的
     vec3 irradiance = vec3(block);
     vec3 reflection = vec3(block * INV_PI);
     float roughness = s.material.roughness;

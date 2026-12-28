@@ -1,7 +1,11 @@
 #ifndef WATER_SURFACE
 #define WATER_SURFACE
 #include "/lib/water/medium.glsl"
+#include "/lib/volume/interface.glsl"
 #include "/lib/water/reflection.glsl"
+#ifdef TEMP_WATER_WAVES
+#include "/lib/water/waves_prototype.glsl"
+#endif
 #include "/lib/atmosphere/aerial.glsl"
 
 uniform sampler2D sampler_opaque;
@@ -24,13 +28,17 @@ vec3 beyondExit(vec4 background, vec2 uv, vec3 ray, float distanceM) {
     return max(full-nearAir.single-nearAir.multiple,vec3(0))/max(nearAir.transmission,vec3(1e-4));
 }
 
-vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer) {
+vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, out vec4 waterPath) {
     vec4 background = texelFetch(sampler_opaque,pixel,0);
     vec2 uv = (vec2(pixel)+0.5)/vec2(textureSize(sampler_opaque,0));
     float distanceM = max(length(position),EPS);
     vec3 ray = position/distanceM;
     bool submerged = isEyeInWater == 1;
+    #ifdef TEMP_WATER_WAVES
+    normal = prototypeWaveNormal(position,normal);
+    #endif
     float F = waterFresnel(saturate(abs(dot(normal,ray))),submerged);
+    waterPath = encodeWaterPath(distanceM, tint, 1.0 - F);
     vec3 reflected = reflect(ray,normal);
     vec3 absorption = waterAbsorption(tint);
     vec3 reflection = vec3(0);
@@ -42,7 +50,7 @@ vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer) {
     #endif
     if (!submerged) reflection = reflectedSky(reflected,layer);
 
-    // Single continuous water segment. No waves and no displaced UVs.
+    // Single continuous water segment, no displaced transmission UVs.
     if (submerged) {
         vec3 transmitted = F == 1.0 ? vec3(0) : beyondExit(background,uv,ray,distanceM);
         return waterSegment(vec3(0),ray,distanceM,position.y,absorption,

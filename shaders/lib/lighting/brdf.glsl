@@ -8,10 +8,6 @@ float schlickWeight(float cosine) {
     return x2*x2*x;
 }
 
-float fresnelSchlick(float cosine, float f0) {
-    return mix(f0, 1.0, schlickWeight(cosine));
-}
-
 // Both directions point away from the surface. The peak follows L = V,
 // independent of the specular half-vector. Integrating this cosine-power
 // lobe over its hemisphere gives 1 before the surface cosine and clipping.

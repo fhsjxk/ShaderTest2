@@ -1,5 +1,6 @@
 #ifndef TEMP_CLOUD_MODEL
 #define TEMP_CLOUD_MODEL
+#include "/lib/clouds/wind.glsl"
 // TEMPORARY. A single weather-driven cumulus shell. All cloud geometry and
 // extinction are in world kilometres, independent of aerial perspective scale.
 #include "/lib/atmosphere/skyview.glsl"
@@ -19,14 +20,14 @@ const float CLOUD_RADIUS = PLANET_RADIUS_KM/ATM_SCALE;
 const float CLOUD_BASE = CLOUD_BASE_M*0.001;
 const float CLOUD_THICKNESS = 1.6;
 const float CLOUD_TOP = CLOUD_BASE+CLOUD_THICKNESS;
-const float CLOUD_RANGE = 256.0;
+const float CLOUD_RANGE = 512.0 + 256.0;
 const float CLOUD_EXTINCTION = 17.0*CLOUD_DENSITY; // inverse world km at unit density
 
 vec2 cloudAnchor() {
     // Wrap before converting to float. The wind travels one noise period in
     // the 3600 s Iris clock cycle, keeping the field continuous on rollover.
     vec2 xz = vec2(cameraPositionInt.xz & ivec2(65535))+cameraPositionFract.xz;
-    return 0.001*xz - vec2(65.536*frameTimeCounter/3600.0,0);
+    return 0.001*xz - vec2(0.001*CLOUD_WIND_MPS*frameTimeCounter,0);
 }
 
 float cloudHeight(vec3 p) {
@@ -77,7 +78,7 @@ float cloudDensity(vec3 p, vec2 anchor, bool detail) {
     float t = (cloudHeight(p)-CLOUD_BASE)/CLOUD_THICKNESS;
     if (t <= 0.0 || t >= 1.0 || CLOUD_COVERAGE <= 0.0) return 0.0;
     vec2 xz = p.xz + anchor + vec2(0.18,-0.08)*t*t;
-    float weather = textureLod(cloudCoverageTex,xz/60.0,0.0).r;
+    float weather = textureLod(cloudCoverageTex,xz/100.0,0.0).r;
     weather = pow(weather, 3.0);
     // The supplied coverage texture is concentrated near 0.75. Stronger
     // weather cells grow taller; the flat base and tapered cap share a field.
@@ -159,4 +160,19 @@ CloudLayer marchCloud(vec3 dir, float h, float limit, int steps, float jitter, b
     layer.distanceKm /= max(1.0-layer.transmittance,EPS);
     return layer;
 }
+
+float shadowColumn(vec2 xz, vec3 light) {
+    if (light.y <= 0.0) return 1.0;
+    vec2 interval = cloudSegment(0.001,light.y,CLOUD_RANGE);
+    float ds = (interval.y-interval.x)/12.0;
+    float tau = 0.0;
+    vec2 anchor = cloudAnchor();
+    for (int i=0; i<12; ++i) {
+        float t = interval.x+(float(i)+0.5)*ds;
+        vec3 p = vec3(xz.x,0.001,xz.y)+light*t;
+        tau += cloudDensity(p,anchor,false)*ds;
+    }
+    return exp(-tau*CLOUD_EXTINCTION);
+}
+
 #endif

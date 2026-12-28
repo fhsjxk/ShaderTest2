@@ -1,5 +1,6 @@
 #ifndef TEMPORAL_RESOLVE
 #define TEMPORAL_RESOLVE
+#include "/lib/temporal/history.glsl"
 
 // The jittered sample represents the output pixel's centre. Reconstruct a
 // centre ray at its linear depth to get motion without the sampling offsets.

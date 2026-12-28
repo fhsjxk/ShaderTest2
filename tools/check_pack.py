@@ -11,7 +11,42 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build
 
-STAGES = dict(vsh='vert', fsh='frag', gsh='geom', csh='comp')
+STAGES = dict(vsh='vert', fsh='frag', csh='comp')
+
+
+def check_shader_structure(root):
+    """Only generated world0 wrappers may import program entry points."""
+    programs = set()
+    referenced = set()
+    include = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"?([^"\s]+)', re.M)
+    for path in (root/'world0').iterdir():
+        for ref in include.findall(path.read_text('utf8')):
+            if not ref.startswith('/program/') or ref.endswith('_cs.glsl') != (path.suffix == '.csh'):
+                raise ValueError(f'{path.name}: unexpected stage or entry path {ref}')
+            referenced.add(ref[1:])
+
+    for path in root.rglob('*.glsl'):
+        rel = path.relative_to(root)
+        if rel.parts[0] not in ('program', 'lib') and len(rel.parts) != 1:
+            continue
+        if not re.fullmatch(r'[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*\.glsl', rel.as_posix()):
+            raise ValueError(f'{rel}: use lower_snake_case paths')
+        # Ignore sample snippets, Iris directives and personal notes in comments.
+        code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', path.read_text('utf8'), flags=re.S)
+        main = re.search(r'\bvoid\s+main\s*\(\s*(?:void\s*)?\)\s*\{', code)
+        if rel.parts[0] == 'program':
+            if not main:
+                raise ValueError(f'{rel}: missing main(), move library code to lib/')
+            programs.add(rel.as_posix())
+        elif main:
+            raise ValueError(f'{rel}: main() belongs in program/')
+        for ref in include.findall(code):
+            target = root/ref[1:] if ref.startswith('/') else path.parent/ref
+            if target.resolve().is_relative_to((root/'program').resolve()):
+                raise ValueError(f'{rel}: cannot include {ref}, extract shared code to lib/')
+    if programs != referenced:
+        raise ValueError(f'Unmapped programs: {sorted(programs-referenced)}, '
+                         f'missing sources: {sorted(referenced-programs)}')
 
 
 def expand(root, path):
@@ -40,10 +75,11 @@ def check_lighting(reflection, props):
             assert re.search(r'^FrameBlock\.skySH: offset 48, .*size 9, .*arrayStride 16,',info,re.M), label
     # Check that the outputs are live and the matching sampler is bound downstream.
     for name, producer, consumers in (
-        ('skyview','prepare3',('prepare4_a','deferred1_a','deferred2')),
+        ('skyview','prepare3',('prepare4_a','composite_a','deferred2')),
         ('cloud_env','prepare4_a',('prepare5','prepare8')),
         ('cloud_shadow','prepare4_a',('deferred2',)),
-        ('cloud_view','deferred1_a',('deferred2',)),
+        ('volume','composite_a',('composite1',)),
+        ('volume_guide','composite_a',('composite1',)),
         ('sky_specular','prepare8',('deferred2',)),
         ('env_brdf','setup2',('deferred2',)),
     ):
@@ -54,7 +90,7 @@ def check_lighting(reflection, props):
 
 
 def check_clouds(reflection,props):
-    for name in ('prepare4_a.csh','prepare5.csh','prepare8.csh','deferred1_a.csh',
+    for name in ('prepare4_a.csh','prepare5.csh','prepare8.csh','composite_a.csh',
                  'deferred2.csh','gbuffers_water.fsh'):
         clear = reflection[name+' clear']
         assert 'sampler_cloud_' not in clear and 'img_cloud_' not in clear, name
@@ -84,10 +120,12 @@ def check_temporal(root, reflection, props):
     for slot in ('even','odd'):
         assert f'image.img_taa_{slot} = sampler_taa_{slot} rgba rgba16f half_float false true 1.0 1.0' in props
         assert f'img_taa_{slot}:' in reflection['composite.csh']
-        for label in ('composite1.csh','composite3.csh','final.fsh'):
-            assert f'sampler_taa_{slot}:' in reflection[label]
-            assert 'colortex3:' not in reflection[label]
-            assert 'colortex3:' in reflection[label+' no TAA']
+        resolve = reflection['composite1.csh']
+        assert f'sampler_taa_{slot}:' in resolve
+        assert f'img_volume_{slot}:' in resolve and f'img_guide_{slot}:' in resolve
+    for label in ('composite2.csh','composite4.csh','final.fsh'):
+        assert 'colortex3:' in reflection[label]
+        assert 'colortex3:' in reflection[label+' no TAA']
 
     for field,offset in [('previousViewFromView',192),('historyState',256),('temporal',272)]:
         for label in ('prepare5.csh','composite.csh'):
@@ -201,6 +239,9 @@ def check_dispatch(root, props):
     kernels = [p.read_text('utf8') for p in (root/'program').rglob('*_cs.glsl')]
     for name, declaration in images.items():
         _, _, internal, _, _, relative, x, y = declaration.split()
+        if name == 'img_water_depth':
+            assert 'recordWaterSurface(' in (root/'program/shadow/shadow.glsl').read_text('utf8')
+            continue
         if relative == 'true':
             continue
         writers = [s for s in kernels if re.search(r'image2D\s+'+name+r'\s*;',s)]
@@ -261,20 +302,34 @@ def link_graphics(root, entries):
     return len(groups)
 
 
+def compile_programs():
+    """Compile only the default generated Iris stages in a temporary pack."""
+    with TemporaryDirectory() as temp:
+        root = Path(temp)/'shaders'
+        build.build(root)
+        entries = sorted((root/'world0').iterdir())
+        jobs = [(STAGES[p.suffix[1:]], expand(root, p), p.name) for p in entries]
+        with concurrent.futures.ThreadPoolExecutor(6) as pool:
+            for _ in pool.map(validate, jobs):
+                pass
+        print(f'{len(entries)} default program stages compiled')
+
+
 def main():
     meta = json.loads((build.SOURCE/'textures/projects/stars/star_metadata.json').read_text())
     assert meta['num_stars']==meta['texture_size']**2==512**2
     with TemporaryDirectory() as temp:
         root=Path(temp)/'shaders'
         build.build(root)
+        check_shader_structure(root)
         for name,stride in [('direction',8),('color',4)]:
             assert (root/f'textures/star_{name}.dat').stat().st_size==stride*512**2
         assert (root/'textures/phase_lut.dat').stat().st_size == 1025*4*2
         assert (root/'textures/sunset_hue.dat').stat().st_size == 256*2
         entries=sorted((root/'world0').iterdir())
         baseline={f'gbuffers_{name}.{stage}' for name in build.GBUFFER_VARIANTS for stage in ('vsh','fsh')}
-        baseline.update({'composite.csh','prepare4_a.csh','deferred1_a.csh','gbuffers_skybasic.gsh','shadow.vsh','shadow.fsh','final.vsh','final.fsh'})
-        for prefix,count in (('setup',2),('prepare',8),('deferred',2),('composite',21)):
+        baseline.update({'composite.csh','prepare4_a.csh','composite_a.csh','shadow.vsh','shadow.fsh','final.vsh','final.fsh'})
+        for prefix,count in (('setup',2),('prepare',8),('deferred',2),('composite',22)):
             baseline.update(f'{prefix}{i}.csh' for i in range(1,count+1))
         missing=baseline-{p.name for p in entries}
         if missing:
@@ -298,14 +353,14 @@ def main():
             if path.stem == 'gbuffers_terrain':
                 for suffix,source in terrain_variants(text):
                     jobs.append((stage,source,path.name+' '+suffix))
-            elif path.name in ('prepare5.csh','setup1.csh','deferred2.csh','composite.csh',
-                               'composite1.csh','composite3.csh','final.fsh'):
+            elif path.name in ('prepare5.csh','setup1.csh','deferred2.csh','composite.csh','composite_a.csh','composite1.csh',
+                               'composite2.csh','composite4.csh','final.fsh'):
                 off = text.replace('#define ENABLE_TAA','')
                 jobs.append((stage,off,path.name+' no TAA'))
                 if path.name == 'deferred2.csh':
                     contact = off.replace('//#define SHADOW_CONTACT','#define SHADOW_CONTACT')
                     jobs.append((stage,contact,path.name+' no TAA contact=1'))
-            if path.name in ('setup1.csh', 'composite1.csh', 'composite2.csh'):
+            if path.name in ('setup1.csh', 'composite2.csh', 'composite3.csh'):
                 manual = text.replace('#define EXPOSURE_ADAPT_STRENGTH 0.5',
                                       '#define EXPOSURE_ADAPT_STRENGTH 0.0')
                 jobs.append((stage, manual.replace('#define EXPOSURE_EV 0.0',
@@ -332,12 +387,10 @@ def main():
                     jobs.append((stage_name,source,label+' clear'))
                 jobs.append((stage,text.replace('//#define FAKE_GI','#define FAKE_GI'),path.name+' fake GI'))
                 combined = text.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
-                combined = combined.replace('//#define COMPUTE_STARS','#define COMPUTE_STARS')
                 jobs.append((stage,combined.replace('#define ATM_SKYVIEW',''),path.name+' spectral stars screen sky'))
-            for option in ('ENABLE_SPECTRAL','COMPUTE_STARS'):
-                flag='//#define '+option
-                if flag in text:
-                    jobs.append((stage,text.replace(flag,flag[2:]),path.name+' '+option))
+            if '//#define ENABLE_SPECTRAL' in text:
+                spectral = text.replace('//#define ENABLE_SPECTRAL', '#define ENABLE_SPECTRAL')
+                jobs.append((stage, spectral, path.name+' spectral'))
             if 'correctSkyHue(' in text:
                 jobs.append((stage,text.replace('#define SKY_HUE_1D',''),path.name+' no hue'))
             if '#if defined(ATM_SKYVIEW)' in text or '#ifdef ATM_SKYVIEW' in text:
@@ -353,6 +406,8 @@ def main():
                 assert resource in reflection[label], (label, resource)
         for image in ('colorimg0:', 'colorimg2:'):
             assert image in reflection['deferred2.csh']
+        for label in ('shadow.fsh','deferred2.csh','gbuffers_water.fsh','composite_a.csh'):
+            assert 'img_water_depth:' in reflection[label], label
         # Water reads the immutable scene, never the blend destination.
         assert 'image.img_opaque = sampler_opaque rgba rgba16f half_float false true 1.0 1.0' in props
         assert 'img_opaque:' in reflection['deferred2.csh']
@@ -386,5 +441,11 @@ def main():
         print(*re.findall(r'^(?:bufferObject|image)\..*',props,re.M),sep='\n')
 
 
-if __name__=='__main__':
-    main()
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--programs', action='store_true', help='compile default program stages only')
+    if parser.parse_args().programs:
+        compile_programs()
+    else:
+        main()

@@ -11,21 +11,6 @@ layout(rgba16f) uniform writeonly image2D img_cloud_env;
 layout(r16f) uniform writeonly image2D img_cloud_shadow;
 const ivec3 workGroups = {{IMG_CLOUD_ENV_WORKGROUPS}};
 
-float shadowColumn(vec2 xz) {
-    vec3 light = normalize(mat3(gbufferModelViewInverse)*shadowLightPosition);
-    if (light.y <= 0.0) return 1.0;
-    vec2 interval = cloudSegment(0.001,light.y,CLOUD_RANGE);
-    float ds = (interval.y-interval.x)/12.0;
-    float tau = 0.0;
-    vec2 anchor = cloudAnchor();
-    for (int i=0; i<12; ++i) {
-        float t = interval.x+(float(i)+0.5)*ds;
-        vec3 p = vec3(xz.x,0.001,xz.y)+light*t;
-        tau += cloudDensity(p,anchor,false)*ds;
-    }
-    return exp(-tau*CLOUD_EXTINCTION);
-}
-
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int layer = pixel.y/CLOUD_ENV_SIZE.y;
@@ -45,7 +30,8 @@ void main() {
     imageStore(img_cloud_env,pixel,vec4(guardHalf(result),cloud.transmittance));
 
     vec2 shadowUV = (vec2(pixel)+0.5)/vec2({{IMG_CLOUD_SHADOW_SIZE_X}},{{IMG_CLOUD_SHADOW_SIZE_Y}});
-    imageStore(img_cloud_shadow,pixel,vec4(shadowColumn((shadowUV-0.5)*CLOUD_SHADOW_WIDTH_KM)));
+    vec3 light = normalize(mat3(gbufferModelViewInverse) * shadowLightPosition);
+    imageStore(img_cloud_shadow,pixel,vec4(shadowColumn((shadowUV-0.5)*CLOUD_SHADOW_WIDTH_KM, light)));
 }
 #else
 const ivec3 workGroups = ivec3(1,1,1);

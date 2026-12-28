@@ -1,5 +1,6 @@
 #ifndef LIGHTING_SHADOW_FILTER
 #define LIGHTING_SHADOW_FILTER
+#include "/lib/prelude.glsl"
 #include "/lib/lighting/shadow_projection.glsl"
 
 // shadowtex1 excludes translucent geometry. PCSS needs unfiltered blocker

@@ -1,6 +1,7 @@
 #ifndef LIGHTING_MATERIAL
 #define LIGHTING_MATERIAL
 #include "/lib/materials/vanilla.glsl"
+#include "/lib/water/optics.glsl"
 
 // Linear diffuse reflectance, normal-incidence specular reflectance,
 // perceptual GGX roughness and the backscattered share of direct diffuse.

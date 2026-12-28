@@ -9,6 +9,7 @@
 #include "/lib/water/surface.glsl"
 #include "/lib/lighting/sky_sh.glsl"
 #include "/lib/lighting/material.glsl"
+#include "/lib/lighting/block_light.glsl"
 uniform sampler2D gtexture;
 #endif
 
@@ -22,7 +23,8 @@ in vec2 lightmap;
 in float heightScore;
 #endif
 
-/* RENDERTARGETS: {{RT_HDR_SLOT}} */
+/* RENDERTARGETS: {{RT_HDR_SLOT}},{{RT_LIGHTMAP_SLOT}} */
+layout(location = 1) out vec4 outWaterPath;
 layout(location = 0) out vec4 outColor;
 
 /// 水实现完全是临时的，只是为了快速看到效果，需要完全重写
@@ -30,6 +32,8 @@ layout(location = 0) out vec4 outColor;
 /// 使用波叠加还是法线扰动还是FFT？可以使用镶嵌着色器制作几何波浪？
 
 void main() {
+    // C2 is free after deferred2. Alpha zero keeps its RGB under glass.
+    outWaterPath = vec4(0);
     #if TRANSPARENCY_VIEW > 0
     outColor = interfaceColor(interfaceId,gl_FrontFacing,false);
     #else
@@ -39,7 +43,7 @@ void main() {
         vec4 texel = texture(gtexture,textureUV);
         if (texel.a <= 0.0) discard;
         vec3 E = lightmap.y*skyDiffuseIrradiance(N)
-               + vec3(luxToUnits(BLOCK_LIGHT_ILLUMINANCE_LUX)*lightmap.x);
+               + vec3(blockIrradiance(lightmap.x));
         outColor = vec4(guardHalf(linearAlbedo(texel.rgb*tint)*INV_PI*E),texel.a);
         return;
     }
@@ -48,7 +52,7 @@ void main() {
     #else
     int layer = nearestEnvironment(cameraToSurface.y);
     #endif
-    vec3 water = shadeWater(ivec2(gl_FragCoord.xy),cameraToSurface,N,tint,layer);
+    vec3 water = shadeWater(ivec2(gl_FragCoord.xy),cameraToSurface,N,tint,layer,outWaterPath);
     // Already includes transmitted opaque light. Do not blend it a second time.
     outColor = vec4(guardHalf(water),1.0);
     #endif

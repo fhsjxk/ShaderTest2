@@ -1,3 +1,5 @@
+#ifndef STARS_RESOLVE
+#define STARS_RESOLVE
 #include "/lib/stars/bins.glsl"
 
 // Integral over a unit disc of 1-smoothstep(0.2,1,r).
@@ -12,15 +14,16 @@ float starWeight(vec2 delta, float radius) {
     return mix(unresolved,disc,smoothstep(1.0,1.5,radius));
 }
 
-vec3 resolveStars(ivec2 pixel) {
-    int tile = starTileIndex(pixel / starTileSize(vec2(viewWidth,viewHeight)));
+vec3 resolveStars(ivec2 pixel, vec2 screen) {
+    int tile = starTileIndex(pixel / starTileSize(screen));
     vec3 sum = vec3(0);
     for (uint link = bins.heads[tile]; link != STAR_END; link = bins.links[link]) {
         uvec4 record = bins.records[link >> 2u];
         vec2 delta = (vec2(pixel) + 0.5) - uintBitsToFloat(record.xy);
         vec2 kernel = unpackHalf2x16(record.z);
         float weight = starWeight(delta,kernel.x);
-        sum += unpackUnorm4x8(record.w).rgb * (0.05 * weight * kernel.y);
+        sum += unpackUnorm4x8(record.w).rgb * (STAR_BRIGHTNESS * weight * kernel.y);
     }
     return sum;
 }
+#endif

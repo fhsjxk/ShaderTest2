@@ -1,6 +1,19 @@
 #ifndef MATERIALS_VANILLA
 #define MATERIALS_VANILLA
-#include "/lib/lighting/tuning.glsl"
+#include "/lib/prelude.glsl"
+
+/// 这些值最终应该暴露给用户调整，所以迁移到shaders/options.glsl中
+
+// 已完成：移除固定天空照度。
+/// 临时
+
+// Unclassified vanilla surfaces use a dielectric with relative IOR 1.5.
+const float VANILLA_ROUGHNESS = 0.75; /// 临时
+const float VANILLA_IOR = 1.5;
+const float VANILLA_R0 = (VANILLA_IOR-1.0)/(VANILLA_IOR+1.0);
+const vec3 VANILLA_F0 = vec3(VANILLA_R0*VANILLA_R0); /// 临时
+// 已完成：介电材质的掠射菲涅耳极限统一为 1。
+/// 临时
 
 // One byte in RT_NORMAL.a. Zero is unclassified terrain. Other programs
 // keep the original opaque alpha and never participate in terrain weather.

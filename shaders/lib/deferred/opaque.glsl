@@ -13,9 +13,7 @@ uniform int isEyeInWater;
 #include "/lib/atmosphere/optical_path.glsl"
 #endif
 
-uniform sampler2D depthtex0;
 layout({{RT_ALBEDO_FORMAT}}) uniform readonly image2D {{RT_ALBEDO_IMG}};
-uniform sampler2D {{RT_NORMAL}};
 layout({{RT_LIGHTMAP_FORMAT}}) uniform readonly image2D {{RT_LIGHTMAP_IMG}};
 uniform sampler2D sampler_froxel;
 

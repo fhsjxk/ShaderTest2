@@ -10,6 +10,9 @@ const ivec3 workGroups = ivec3(1, 1, 1);
 void main()
 {
     exposureBlock.exposure = exp2(EXPOSURE_EV);
+    exposureBlock.flareR = 0.0;
+    exposureBlock.flareG = 0.0;
+    exposureBlock.flareB = 0.0;
     #ifdef ENABLE_TAA
     frameBlock.historyState = ivec4(-1);
     frameBlock.temporal = vec4(0.0);

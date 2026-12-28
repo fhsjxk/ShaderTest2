@@ -1,5 +1,6 @@
 // SHADER_FRAG
 #ifdef SHADER_FRAG
+#include "/lib/materials/cutout.glsl"
 #include "/lib/prelude.glsl"
 
 #include "/lib/materials/gbuffer.glsl"
@@ -46,7 +47,7 @@ layout(location = 2) out vec4 outLightmap;
 
 void main()
 {
-    #if defined GBUFFER_WEATHER || defined GBUFFER_ENTITIES_TRANSLUCENT || defined GBUFFER_SKYBASIC || defined GBUFFER_SKYTEXTURED
+    #if defined GBUFFER_WEATHER || defined GBUFFER_SKYTEXTURED
     discard;
     #endif
 
@@ -56,7 +57,7 @@ void main()
     #endif
     vec4 baseColor = texture(gtexture, textureUV);
 
-    if (baseColor.a < ALPHA_TEST_THRESHOLD)
+    if (failsAlphaTest(baseColor.a))
     {
         discard;
     }
@@ -121,7 +122,7 @@ out vec3 lightmapAO;
 
 void main()
 {
-    #if defined GBUFFER_WEATHER || defined GBUFFER_ENTITIES_TRANSLUCENT || defined GBUFFER_SKYBASIC || defined GBUFFER_SKYTEXTURED
+    #if defined GBUFFER_WEATHER || defined GBUFFER_SKYTEXTURED
     return;
     #endif
 

@@ -1,6 +1,5 @@
 #include "/lib/prelude.glsl"
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
-#ifdef COMPUTE_STARS
 #include "/lib/stars/bins.glsl"
 const ivec3 workGroups = ivec3(64, 64, 1);
 uniform sampler2D starDirectionTex;
@@ -25,12 +24,12 @@ void main() {
 
     vec2 screen = vec2(viewWidth, viewHeight);
     vec2 center = (clip.xy / clip.w * 0.5 + 0.5) * screen;
-    // Match the GS angular radius. Spread subpixel discs over a 1 px kernel.
-    float px = 0.00075 * color.a * viewHeight * abs(gbufferProjection[1][1]) / clip.w;
+    // Project the angular radius to pixels.
+    float px = 0.5 * STAR_RADIUS_RAD * color.a * viewHeight * abs(gbufferProjection[1][1]) / clip.w;
     float radius = clamp(px, 1.0, 7.99);
     if (any(lessThan(center + radius, vec2(0))) || any(greaterThanEqual(center - radius, screen))) return;
 
-    uint id = uint(uv.y * 512 + uv.x);
+    uint id = uint(uv.y * STAR_GRID + uv.x);
     float scale = min(px, radius) / radius;
     uint kernel = packHalf2x16(vec2(radius, scale * scale));
     bins.records[id] = uvec4(floatBitsToUint(center), kernel, packUnorm4x8(color));
@@ -43,7 +42,3 @@ void main() {
         bins.links[link] = atomicExchange(bins.heads[starTileIndex(ivec2(x,y))], link);
     }
 }
-#else
-const ivec3 workGroups = ivec3(1, 1, 1);
-void main() {}
-#endif

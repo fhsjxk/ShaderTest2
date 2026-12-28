@@ -1,22 +1,7 @@
 #include "/lib/prelude.glsl"
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #ifdef ENABLE_TAA
-#include "/lib/universal/buffers.glsl"
-uniform sampler2D {{RT_HDR}};
-uniform int frameCounter;
-uniform mat4 gbufferProjectionInverse;
-uniform mat4 gbufferPreviousProjection;
-layout(rgba16f) uniform image2D img_taa_even;
-layout(rgba16f) uniform image2D img_taa_odd;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
-
-// Opposite parity is read-only for the entire dispatch. The current HDR
-// source also stays immutable while neighbouring groups read its texels.
-vec4 previousTexel(ivec2 pixel) {
-    return (frameCounter & 1) == 0 ? imageLoad(img_taa_odd,pixel)
-                                  : imageLoad(img_taa_even,pixel);
-}
-
 #include "/lib/temporal/resolve.glsl"
 
 void main() {

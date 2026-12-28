@@ -1,5 +1,6 @@
 #ifndef LIGHTING_SHADOW
 #define LIGHTING_SHADOW
+#include "/lib/universal/screen.glsl"
 #include "/lib/universal/buffers.glsl"
 #include "/lib/lighting/shadow_filter.glsl"
 #ifdef SHADOW_CONTACT

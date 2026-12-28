@@ -1,5 +1,6 @@
 #ifndef TEMP_CLOUD_ENVIRONMENT
 #define TEMP_CLOUD_ENVIRONMENT
+#include "/lib/prelude.glsl"
 // TEMPORARY. Warped solar-relative clear sky cannot represent asymmetric
 // weather. Store the low-frequency result over a full turn in world space.
 const ivec2 CLOUD_ENV_SIZE = ivec2({{IMG_CLOUD_ENV_SIZE_X}},{{IMG_CLOUD_ENV_SIZE_Y}}/2);

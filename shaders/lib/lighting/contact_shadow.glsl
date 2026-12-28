@@ -1,5 +1,7 @@
 #ifndef LIGHTING_CONTACT_SHADOW
 #define LIGHTING_CONTACT_SHADOW
+#include "/lib/universal/screen.glsl"
+#include "/lib/universal/buffers.glsl"
 #ifdef ENABLE_TAA
 #include "/lib/materials/gbuffer.glsl"
 #include "/lib/materials/vanilla.glsl"

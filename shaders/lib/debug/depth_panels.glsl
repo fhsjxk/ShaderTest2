@@ -1,12 +1,10 @@
 #ifndef DEBUG_DEPTH_PANELS
 #define DEBUG_DEPTH_PANELS
+#include "/lib/post/scene.glsl"
 uniform sampler2D depthtex0;
 uniform sampler2D depthtex1;
 uniform sampler2D depthtex2;
 uniform mat4 gbufferProjectionInverse;
-#ifdef ENABLE_TAA
-uniform sampler2D {{RT_HDR}};
-#endif
 
 // Sample raw HDR before history and display transforms. Keep identical UVs
 // across the four panels so edges line up even at discontinuities.

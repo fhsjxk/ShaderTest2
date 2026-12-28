@@ -1,5 +1,6 @@
 #ifndef DEBUG_TRANSPARENCY
 #define DEBUG_TRANSPARENCY
+#include "/lib/prelude.glsl"
 #include "/lib/materials/vanilla.glsl"
 
 // The existing HDR blend overwrites with alpha 1, or weights later draws
