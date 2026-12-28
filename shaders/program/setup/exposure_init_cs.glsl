@@ -2,16 +2,18 @@
 #ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
-#include "/lib/lighting/tuning.glsl"
+#include "/lib/post/exposure.glsl"
 
 layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
 const ivec3 workGroups = ivec3(1, 1, 1);
 
 void main()
 {
-    // Seed with EXPOSURE_TARGET: that is the steady state for the reference
-    // scene, so a frame matching the calibration starts exactly on target.
-    exposureBlock.exposure = EXPOSURE_TARGET;
-    // exposureBlock.exposure = exposureBlock.exposure * 10.0;
+    exposureBlock.exposure = exp2(EXPOSURE_EV);
+    #ifdef ENABLE_TAA
+    frameBlock.historyState = ivec4(-1);
+    frameBlock.temporal = vec4(0.0);
+    frameBlock.sunDirection = vec4(0.0);
+    #endif
 }
 #endif

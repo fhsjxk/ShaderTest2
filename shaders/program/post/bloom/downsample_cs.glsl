@@ -3,7 +3,6 @@
 #include "/lib/prelude.glsl"
 #include "/lib/utility/color.glsl"
 #include "/lib/universal/buffers.glsl"
-#include "/lib/lighting/tuning.glsl"
 
 // 13-tap downsample (COD:AW kernel). Level 0 reads the scene and applies the
 // bright-pass prefilter; every other level reads the previous, larger level.
@@ -11,7 +10,11 @@
 // The buffer pair and the dispatch scale are injected by the build, because one
 // source serves every level and a single source cannot name the slots
 // dynamically. BLOOM_LEVEL is only used for the level-0 prefilter below.
+#if BLOOM_LEVEL == 0
+#include "/lib/post/scene.glsl"
+#else
 uniform sampler2D BLOOM_SRC;
+#endif
 layout({{RT_BLOOM1_FORMAT}}) uniform writeonly image2D BLOOM_DST_IMG;
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
@@ -23,7 +26,11 @@ const vec2 workGroupsRender = vec2(BLOOM_SCALE, BLOOM_SCALE);
 
 vec3 sampleSource(vec2 uv)
 {
+    #if BLOOM_LEVEL == 0
+    return sampleScene(uv);
+    #else
     return texture(BLOOM_SRC, uv).rgb;
+    #endif
 }
 
 // Half-float ceiling that used to live here is now handled by guardHalf() at the
@@ -104,7 +111,11 @@ void main()
     }
 
     vec2 uv    = (vec2(pixelCoordinate) + 0.5) / vec2(dstSize);
+    #if BLOOM_LEVEL == 0
+    vec2 texel = 1.0 / vec2(sceneSize());
+    #else
     vec2 texel = 1.0 / vec2(textureSize(BLOOM_SRC, 0));
+    #endif
 
     vec3 color = downsample13(uv, texel);
 
@@ -114,7 +125,7 @@ void main()
     // (mode 1) or take it whole (mode 0).
     //
     // Guarded here as well as at the RT_HDR store: that store bounds the scene
-    // radiance, but this pass multiplies by the exposure (up to 20), so the
+    // radiance, but this pass multiplies by the exposure, so the
     // product can still leave the half-float range. The pyramid bounds its own
     // accumulation on every write.
     vec3 scaled = guardHalf(color * exposureBlock.exposure);

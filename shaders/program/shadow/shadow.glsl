@@ -1,35 +1,22 @@
-// Shadow pass: writes the alpha-tested depth used by the shadow map.
+#include "/lib/prelude.glsl"
 
-// SHADER_FRAG
+// The opaque shadow depth copy includes cutouts. Keep its alpha test in
+// sync with the G-buffer; vertex alpha there represents ambient occlusion.
 #ifdef SHADER_FRAG
-#include "/lib/lighting/shadow.glsl"
-
 uniform sampler2D gtexture;
+in vec2 textureUV;
 
-in float alpha;
-in vec2 texcoord;
-
-void main()
-{
-    if (texture(gtexture, texcoord).a * alpha < ALPHA_TEST_THRESHOLD)
-    {
-        discard;
-    }
+void main() {
+    if (texture(gtexture,textureUV).a < ALPHA_TEST_THRESHOLD) discard;
 }
 #endif
 
-// SHADER_VERT
 #ifdef SHADER_VERT
-#include "/lib/lighting/shadow.glsl"
+#include "/lib/lighting/shadow_projection.glsl"
+out vec2 textureUV;
 
-out float alpha;
-out vec2 texcoord;
-
-void main()
-{
-    gl_Position = ftransform();
-    gl_Position.xyz = distortShadowClipPos(gl_Position.xyz);
-    texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
-    alpha = gl_Color.a;
+void main() {
+    gl_Position = warpShadowClip(ftransform());
+    textureUV = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
 }
 #endif

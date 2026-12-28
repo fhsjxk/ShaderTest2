@@ -1,91 +1,38 @@
-#ifndef SHADOW
-#define SHADOW
-
-// Shared shadow-map helpers. Pass bodies live in /program/shadow.glsl.
-
-#include "/lib/prelude.glsl"
-
-// Iris renders the shadow map with a dithered projection; undo the distortion
-// when reconstructing clip positions.
-vec3 distortShadowClipPos(vec3 shadowClipPosition)
-{
-    float distortionFactor = length(shadowClipPosition.xy);
-    distortionFactor += 0.1;
-    shadowClipPosition.xy /= distortionFactor;
-    shadowClipPosition.z *= 0.5;
-    return shadowClipPosition;
+#ifndef LIGHTING_SHADOW
+#define LIGHTING_SHADOW
+#include "/lib/universal/buffers.glsl"
+#include "/lib/lighting/shadow_filter.glsl"
+#ifdef SHADOW_CONTACT
+#include "/lib/lighting/contact_shadow.glsl"
+#endif
+// Stable interleaved gradient noise rotates the disc without another texture.
+float shadowJitter(ivec2 pixel) {
+    return fract(52.9829189*fract(dot(vec2(pixel)+0.5,vec2(0.06711056,0.00583715))));
 }
 
-vec3 projectAndDivide(mat4 projectionMatrix, vec3 position)
-{
-    vec4 homogeneousPosition = projectionMatrix * vec4(position, 1.0);
-    return homogeneousPosition.xyz / homogeneousPosition.w;
-}
-
-#ifdef SHADER_COMP
-
-vec3 getShadow(sampler2D shadowtex0, sampler2D shadowtex1, sampler2D shadowcolor0,
-               vec3 shadowScreenPosition)
-{
-    float transparentShadow = step(shadowScreenPosition.z, texture(shadowtex0, shadowScreenPosition.xy).r);
-    if (transparentShadow == 1.0)
-    {
-        return vec3(1.0);
+// Outside the mapped region, sky access is the only available occlusion
+// signal. Fade the last 10% to avoid a hard cutoff at the caster distance.
+float directVisibility(vec3 viewPosition, vec3 worldNormal, float skylight, ivec2 pixel) {
+    vec4 feet = gbufferModelViewInverse*vec4(viewPosition,1.0);
+    vec4 clip = shadowProjection*(shadowModelView*feet);
+    vec3 ndc = clip.xyz/clip.w;
+    float extent = max(length(viewPosition)/shadowDistance,max(length(ndc.xy),abs(ndc.z)));
+    float coverage = 1.0-smoothstep(0.9,1.0,extent);
+    float noise = shadowJitter(pixel);
+    float visibility = skylight;
+    if (coverage > 0.0) {
+        ShadowReceiver r = shadowReceiver(clip,worldNormal);
+        float mapped = filteredShadow(r,2.0*PI*noise,frameBlock.directDirection.w);
+        visibility = mix(skylight,mapped,coverage);
     }
-
-    float opaqueShadow = step(shadowScreenPosition.z, texture(shadowtex1, shadowScreenPosition.xy).r);
-    if (opaqueShadow == 0.0)
-    {
-        return vec3(0.0);
+#ifdef SHADOW_CONTACT
+    if (visibility > 0.0) {
+        mat3 toView = transpose(mat3(gbufferModelViewInverse));
+        float contact = contactVisibility(viewPosition,toView*worldNormal,
+                                          toView*frameBlock.directDirection.xyz,noise);
+        visibility = min(visibility,contact);
     }
-
-    vec4 shadowColor = texture(shadowcolor0, shadowScreenPosition.xy);
-    return shadowColor.rgb * (1.0 - shadowColor.a);
+#endif
+    return visibility;
 }
-
-vec4 getNoise(sampler2D noisetex, vec2 coordinate, vec2 viewSize)
-{
-    ivec2 screenCoordinate = ivec2(coordinate * viewSize);
-    ivec2 noiseCoordinate = screenCoordinate % 64;
-    return texelFetch(noisetex, noiseCoordinate, 0);
-}
-
-// Rotated 6x6 tap PCF. SHADOW_RADIUS is in shadow-map texels before the
-// per-sample divide by the shadow map resolution.
-const int   SHADOW_RANGE  = 3;
-const float SHADOW_RADIUS = 0.5;
-const int   SHADOW_SAMPLES = SHADOW_RANGE * SHADOW_RANGE * 4;
-
-vec3 getSoftShadow(sampler2D shadowtex0, sampler2D shadowtex1, sampler2D shadowcolor0,
-                   sampler2D noisetex, vec4 shadowClipPosition, vec2 uv, vec2 viewSize)
-{
-    float noise = getNoise(noisetex, uv, viewSize).r;
-    float theta = noise * radians(360.0);
-    float cosTheta = cos(theta);
-    float sinTheta = sin(theta);
-    mat2 rotation = mat2(cosTheta, -sinTheta, sinTheta, cosTheta);
-
-    vec3 shadowAccumulation = vec3(0.0);
-
-    for (int x = -SHADOW_RANGE; x < SHADOW_RANGE; x++)
-    {
-        for (int y = -SHADOW_RANGE; y < SHADOW_RANGE; y++)
-        {
-            vec2 offset = vec2(x, y) * SHADOW_RADIUS / float(SHADOW_RANGE);
-            offset = rotation * offset;
-            offset /= shadowMapResolution;
-            vec4 offsetShadowClipPosition = shadowClipPosition + vec4(offset, 0.0, 0.0);
-            offsetShadowClipPosition.z -= 0.001;
-            offsetShadowClipPosition.xyz = distortShadowClipPos(offsetShadowClipPosition.xyz);
-            vec3 shadowNDCPosition = offsetShadowClipPosition.xyz / offsetShadowClipPosition.w;
-            vec3 shadowScreenPosition = shadowNDCPosition * 0.5 + 0.5;
-            shadowAccumulation += getShadow(shadowtex0, shadowtex1, shadowcolor0, shadowScreenPosition);
-        }
-    }
-
-    return shadowAccumulation / float(SHADOW_SAMPLES);
-}
-
-#endif // SHADER_COMP
-
-#endif // SHADOW
+#endif

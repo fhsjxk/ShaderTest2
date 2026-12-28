@@ -3,8 +3,12 @@
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
 
-uniform sampler2D {{RT_HDR}};
+#include "/lib/post/scene.glsl"
+#if TRANSPARENCY_VIEW > 0
+#include "/lib/debug/depth_panels.glsl"
+#endif
 uniform sampler2D {{RT_BLOOM1}};
+uniform sampler2D noisetex;
 
 #ifdef DEBUG_VIEW
 uniform sampler2D {{RT_ALBEDO}};
@@ -73,12 +77,16 @@ vec3 toneMap(vec3 c)
 
 void main()
 {
+    #if TRANSPARENCY_VIEW > 0
+    color = vec4(transparencyPanels(texcoord),1.0);
+    return;
+    #endif
     ivec2 pixelCoordinate = ivec2(gl_FragCoord.xy);
 
     // Scene radiance in colour units, converted to display-referred space by the
     // auto-exposure. Bloom is already in that space and was accumulated from the
     // same exposure, so it is added rather than scaled again.
-    vec3 hdr = texelFetch({{RT_HDR}}, pixelCoordinate, 0).rgb * exposureBlock.exposure;
+    vec3 hdr = sceneTexel(pixelCoordinate) * exposureBlock.exposure;
 
     vec3 bloom = texture({{RT_BLOOM1}}, texcoord).rgb;
 
@@ -88,19 +96,21 @@ void main()
     hdr += bloom * BLOOM_STRENGTH;
     #endif
 
-    // hdr = mix(hdr, texture({{RT_BLOOM1}}, texcoord).rgb, BLOOM_STRENGTH);
-
     color.rgb = pow(toneMap(hdr), vec3(1.0 / GAMMA));
 
     float vignetteMask = 1.0 - smoothstep(VIGNETTE_START, VIGNETTE_END, distance(texcoord, vec2(0.5, 0.5))) * VIGNETTE_AMOUNT;
     color.rgb *= vignetteMask * vignetteMask;
+
+    // Dither once at the 8-bit SDR output boundary, after exposure and gamma.
+    float noise = texelFetch(noisetex, pixelCoordinate % textureSize(noisetex,0), 0).r;
+    color.rgb = clamp(color.rgb + (noise - 0.5)/255.0, 0.0, 1.0);
 
     #ifdef DEBUG_VIEW
     vec2 viewCoordinate = fract(texcoord * 2.0);
 
     if (texcoord.x < 0.5 && texcoord.y >= 0.5)
     {
-        color.rgb = pow(toneMap(texelFetch({{RT_HDR}}, ivec2(texcoord * vec2(textureSize({{RT_HDR}}, 0))), 0).rgb * exposureBlock.exposure), vec3(1.0 / GAMMA));
+        color.rgb = pow(toneMap(sceneTexel(pixelCoordinate) * exposureBlock.exposure), vec3(1.0 / GAMMA));
     }
     else if (texcoord.x >= 0.5 && texcoord.y >= 0.5)
     {

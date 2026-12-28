@@ -1,7 +1,6 @@
 // SHADER_COMP
 #ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
-#include "/lib/lighting/tuning.glsl"
 
 // Tent upsample of one bloom level into the next finer one. The finer level
 // already holds its own downsample result, so this pass accumulates:

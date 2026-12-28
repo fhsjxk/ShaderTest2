@@ -113,6 +113,9 @@ void emitStar(vec3 dir, float size, int starIndex)
 
 void main()
 {
+    #ifdef COMPUTE_STARS
+    return;
+    #endif
     int baseIndex = gl_PrimitiveIDIn * STARS_PER_PATCH;
 
     int maxStars = TEX_SIZE * TEX_SIZE;

@@ -14,7 +14,6 @@
 //
 // As with BN08: no ground albedo (pure single scattering) and no multiple
 // scattering, so the two references differ only in their atmosphere.
-#if SKY_TEST_MODEL == 2
 
 const float BN17_GROUND_RADIUS_KM     = 6360.0;   // Rg
 const float BN17_ATMOSPHERE_RADIUS_KM = 6420.0;   // Rt
@@ -124,6 +123,3 @@ vec3 bn17Inscattering(vec3 sunDirection, vec3 viewDirection, float altitude)
     // Same colour-unit source as the production sky, so the two are comparable.
     return SUN_IRRADIANCE.rgb * L;
 }
-
-#endif
-// ══════ END TEST ONLY: BN17 ══════

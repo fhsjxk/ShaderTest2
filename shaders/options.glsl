@@ -2,6 +2,18 @@
 #define OPTIONS
 
 // ── POST ─────────────────────────────────────────────────────
+// Native-resolution temporal AA for opaque terrain.
+#define ENABLE_TAA
+#define TAA_HISTORY_WEIGHT 0.88 // [0.5 0.65 0.75 0.8 0.85 0.88 0.9 0.92 0.95]
+
+// Exposure offset in stops. Zero strength fixes gain at 2^EXPOSURE_EV.
+#define EXPOSURE_EV 0.0 // [-6.0 -5.0 -4.0 -3.0 -2.0 -1.5 -1.0 -0.5 0.0 0.5 1.0 1.5 2.0 3.0 4.0 5.0 6.0]
+#define EXPOSURE_ADAPT_STRENGTH 0.5 // [0.0 0.25 0.5 0.75 1.0]
+#define EXPOSURE_ADAPT_RATE 2.0 // [0.25 0.5 1.0 2.0 4.0 8.0]
+#define EXPOSURE_CENTER_FALLOFF 3.0 // [0.0 1.0 2.0 3.0 4.0 6.0 8.0]
+#define EXPOSURE_MIN 0.01 // [0.001 0.01 0.05 0.1 0.25 0.5 1.0]
+#define EXPOSURE_MAX 30.0 // [1.0 2.0 4.0 8.0 16.0 30.0 64.0 128.0 256.0]
+
 // Vignette strength multiplier; the falloff shape is fixed in final.glsl.
 #define VIGNETTE_AMOUNT 0.5 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
 // How the blurred chain is fed and recombined. These are two different looks,
@@ -58,34 +70,65 @@
 #define GUARD_LEVEL 1
 
 // ── ATMOSPHERE ───────────────────────────────────────────────
-// Physical quantities live in lib/atmosphere/constants.glsl (solar illuminance,
-// scattering coefficients, ground albedo). Nothing to tune here: the scene
-// brightness is normalised by the auto-exposure, not by an atmosphere gain.
+// The RGB coefficients and ocean albedo are generated offline in data.glsl.
+// Relative multipliers preserve the reference profile at 1.0.
 
+// Use the screen-space star catalog instead of skybasic GS sprites.
+#define COMPUTE_STARS
+#define SKY_HUE_1D
 //#define ENABLE_SPECTRAL
 #define MULTISCATTERING
-// Which multiple-scattering model to use when MULTISCATTERING is enabled.
-//   0  cheap analytic two-term approximation (ground bounce + one tuned lobe)
-//   1  SEBH20 / Hillaire 2020: 32x32 isotropic transfer LUT built by prepare2
-// The LUT costs ~64 single-scattering marches per texel on a 32x32 grid but makes
-// the per-sample cost cheaper (one fetch instead of three).
-#define MULTISCATTERING_METHOD 1 // [0 1]
-
-// ── Aerosol density (PHYSICAL_PARAM only) ────────
-// Two knobs, as the OPAC fitting project specifies:
-//
-//   AOD(550) = AEROSOL_DENSITY_MULT * AEROSOL_HEIGHT_STRETCH * 0.0908
-//
-// The multiplier scales the whole column; the stretch scales the profile's height
-// (rho(z/s)), which lifts the haze without thickening the layer that the eye
-// passes through. Both also shift the phase/gain table, so the angular look
-// follows the amount of aerosol instead of staying frozen.
-//
-// 1.0 / 1.0 is the fitted preset. Values far above 2.0 leave the calibrated AOD
-// range (0.908 is the last bin) and the interpolation clamps, so the sky stops
-// getting hazier and starts looking flat.
-#define AEROSOL_DENSITY_MULT   0.1 // [0.25 0.35 0.5 0.65 0.8 1.0 1.25 1.5 2.0 2.5 3.0 4.0]
+#define AEROSOL_DENSITY_MULT 0.5 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0 4.0]
 #define AEROSOL_HEIGHT_STRETCH 1.0 // [0.5 0.65 0.8 1.0 1.25 1.5 2.0]
+#define ATM_OZONE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define ATM_RAYLEIGH 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0]
+#define ATM_SCALE 1.0 // [0.25 0.5 1.0 2.0 3.0 4.0 5.0 8.0 10.0]
+#define ATM_SEA_LEVEL 64 // [-64 0 32 63 64 80 96 128 192 256]
+// Independent light-to-surface and surface-to-eye transmission.
+// The fast paths use the camera beam and the cumulative Froxel transmission.
+//#define ATM_PER_PIXEL_LIGHT
+//#define ATM_PER_PIXEL_VIEW
+// Terrain overrides. Each moves one evaluation to the vertex stage.
+// Environment height also applies to forward water.
+//#define VERTEX_LIGHT_TRANSMISSION
+//#define VERTEX_VIEW_TRANSMISSION
+//#define VERTEX_SKY_DIFFUSE
+//#define VERTEX_ENV_HEIGHT
+#if defined(VERTEX_LIGHT_TRANSMISSION) || defined(VERTEX_VIEW_TRANSMISSION) || defined(VERTEX_SKY_DIFFUSE)
+#define USE_VERTEX_LIGHT_BUFFER
+#endif
+#define ATM_SKYVIEW
+#define SKY_TEST_MODEL 0 // [0 1 2]
+// 0 hybrid (subtract aerosol-only feedback), 1 full transfer for comparison.
+#define ATM_MS_MODE 0 // [0 1]
+
+// TEMPORARY volumetric cloud prototype. One wind-driven spherical layer.
+#define TEMP_VOLUMETRIC_CLOUDS
+#define CLOUD_COVERAGE 0.4 // [0.0 0.1 0.2 0.25 0.3 0.31 0.35 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
+#define CLOUD_DENSITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+#define CLOUD_BASE_M 1350.0 // [128.0 256.0 512.0 750.0 1000.0 1350.0 1600.0 2000.0 2500.0]
+#define CLOUD_STEPS 40 // [20 28 40 56 72]
+
+// Opaque terrain. Retroreflection redistributes a fraction of diffuse light.
+#define GRASS_RETRO_WEIGHT 0.3 // [0.0 0.02 0.04 0.06 0.08 0.10 0.12 0.16]
+#define RAIN_WETNESS
+#define PUDDLE_COVERAGE 0.5 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
+#define RAIN_RIPPLES
+
+// Directional light and shadows. Visual radius does not change the filter.
+#define SUN_DISC_RADIUS_SCALE 1.0 // [0.5 0.75 1.0 1.25 1.5 2.0 3.0 4.0]
+#define SHADOW_ANGLE_SCALE 1.0 // [0.0 0.5 0.75 1.0 1.25 1.5 2.0 3.0 4.0]
+#define SHADOW_PCF_SAMPLES 12 // [4 8 12 16 24 32]
+#define SHADOW_BIAS_SCALE 1.0 // [0.25 0.5 0.75 1.0 1.25 1.5 2.0]
+// Fixed PCF assumes this caster separation in blocks. PCSS estimates it instead.
+#define SHADOW_PCF_DISTANCE 16.0 // [2.0 4.0 8.0 16.0 24.0 32.0 48.0 64.0]
+//#define SHADOW_HARDWARE_PCF
+#define SHADOW_PCSS
+//#define SHADOW_CONTACT
+#define SHADOW_CONTACT_LENGTH 0.75 // [0.25 0.5 0.75 1.0 1.5 2.0]
+
+// Optional approximation for lower quality presets.
+//#define FAKE_GI
 
 // ── Tone mapping ─────────────────────────────────
 // Applied in the final pass to the display-referred radiance (scene radiance times
@@ -96,26 +139,15 @@
 //      0.804 at 1.0), so switching may want a lower EXPOSURE_TARGET.
 #define TONEMAP_OPERATOR 0 // [0 1]
 
-// ── Aerial perspective (froxel fog) ──────────────
-// The stack is 16 slices over a fixed 128 km, squared in depth, and the march runs
-// to the end of the medium along the view ray -- the top of the atmosphere or the
-// ground, whichever it reaches first (see lib/atmosphere/aerial.glsl). Nothing caps
-// the distance any earlier, so the stack is always integrated in full.
-//
-// How far the fog reaches, relative to the physical atmosphere. 1.0 is the real
-// density at the real scale. 2.0 stretches the fog over twice the distance
-// (thinner at a given range, clearer vistas), 0.5 packs it into half the range
-// (denser haze). This scales the fog's extinction only; the sky keeps the physical
-// scale, so at strong values the horizon and the fog can disagree slightly.
-//
-// Implemented by dividing both the lookup distance and the march cut-off by the
-// scale, which is what makes the option stretch the distance axis rather than just
-// clip it. The render distance is deliberately not involved, because the pass that
-// builds the stack draws no geometry and cannot read `far` reliably.
-
-#define FOG_DISTANCE_SCALE 1.0
+// Water. Reference path length in world metres, independent of ATM_SCALE.
+#define WATER_SSR
+#define WATER_SCATTERING 0.045 // [0.0 0.015 0.03 0.045 0.06 0.09 0.12]
+#define WATER_CAUSTICS
+#define WATER_TINT_DISTANCE 8.0 // [2.0 4.0 8.0 16.0 32.0]
 
 // ── DEBUG ────────────────────────────────────────────────────
 //#define DEBUG_VIEW
+// 0 normal, 1 last passing interface, 2 source-over draw order
+#define TRANSPARENCY_VIEW 0 // [0 1 2]
 
 #endif

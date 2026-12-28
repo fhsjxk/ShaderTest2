@@ -4,7 +4,7 @@
 //
 // A reference implementation of the paper's atmospheric model (single scattering,
 // no LUTs) placed here so the pack's own model can be validated against it. The
-// pass calls it instead of computeInscattering() while SKY_TEST_MODEL is 1.
+// pass calls it instead of skyRadiance() while SKY_TEST_MODEL is 1.
 //
 // Everything is self-contained: the constants are the paper's own, not the pack's.
 // Visible differences from the production sky are therefore expected and are the
@@ -16,7 +16,6 @@
 //   * no multiple scattering (same reason);
 //   * the sun leg is one uniform-density-per-segment march, not the paper's
 //     analytic ground/atmosphere transmittance helper.
-#if SKY_TEST_MODEL == 1
 
 const float BN08_GROUND_RADIUS_KM      = 6360.0;   // Rg
 const float BN08_ATMOSPHERE_RADIUS_KM  = 6420.0;   // Rt
@@ -125,6 +124,3 @@ vec3 bn08Inscattering(vec3 sunDirection, vec3 viewDirection, float altitude)
     // `.rgb` keeps this valid for both the RGB (vec3) and spectral (vec4) builds.
     return SUN_IRRADIANCE.rgb * L;
 }
-
-#endif
-// ══════ END TEST ONLY: BN08 ══════

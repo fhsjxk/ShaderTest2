@@ -11,46 +11,27 @@ SHADERPACK = Path(
     "/shaderpacks/ShaderTest2/shaders/"
 )
 
+
 class RT(NamedTuple):
     name: str
     fmt: str  = "RGBA16F"
     size: str = "1.0 1.0"
 
 
-# Number of bloom cascade levels. Each level halves the resolution, so level 1 is
-# half res and level BLOOM_LEVELS is 1/2^BLOOM_LEVELS. Everything else (buffers,
-# passes, docs) is derived from this number.
+# Ordered colortex bindings. Keep RENDERTARGETS, layout and size literals in sync.
+# RT_SPECULAR and RT_VERTEX_LIGHT get slots when their producers land.
 BLOOM_LEVELS = 10
-
-
 RT_LIST = [
-    RT("RT_ALBEDO",        "RGBA8"),
-    RT("RT_NORMAL",        "RGBA8"),
-    RT("RT_SPECULAR",      "RGBA8"),
-    RT("RT_LIGHTMAP",      "RGBA16F"),
-    RT("RT_VERTEX_LIGHT",  "RGBA8"),
-    # Scene radiance in colour units. 16F suffices because the solar disc is
-    # written at SUN_DISC_RENDER_SCALE of its physical radiance (3.1e4 units).
-    RT("RT_HDR",           "RGBA16F"),
-    # Luminance buffer for auto exposure (log-average + centre weighting).
-    RT("RT_LUM",           "RG16F",   size="0.03125 0.03125"),
+    RT("RT_ALBEDO", "RGBA8"),
+    RT("RT_NORMAL", "RGBA8"),
+    RT("RT_LIGHTMAP"),
+    RT("RT_HDR"),
+    RT("RT_LUM", "RG16F", "0.03125 0.03125"),
 ]
+for level in range(1, BLOOM_LEVELS + 1):
+    scale = f"{0.5 ** level:.24f}".rstrip("0")
+    RT_LIST.append(RT(f"RT_BLOOM{level}", size=f"{scale} {scale}"))
 
-# Bloom pyramid: one buffer per level, 1/2 down to 1/2^BLOOM_LEVELS. Values are
-# display-referred (already multiplied by the exposure) and capped at
-# BLOOM_SOURCE_CEILING, so a half float holds them.
-for _level in range(1, BLOOM_LEVELS + 1):
-    _scale = 0.5 ** _level
-    RT_LIST.append(RT(f"RT_BLOOM{_level}", "RGBA16F",
-                      size=f"{_scale:g} {_scale:g}"))
-
-
-# Iris documents 16 colortex (0..15) and 32 from 1.10.5 onwards. Measured on Iris
-# 1.10.3 with a probe pack, twice (with and without format declarations): buffers
-# 0..19 really get created, and from index 20 the binding silently falls back to a
-# previously bound texture -- no GL error, nothing in the log. Custom images are a
-# separate, hard limit of 16 that Iris does log.
-RT_SLOT = {rt.name: i for i, rt in enumerate(RT_LIST)}
 
 GBUFFER_VARIANTS = [
     "basic", "line", "textured", "textured_lit", "skybasic", "skytextured",
@@ -61,13 +42,20 @@ GBUFFER_VARIANTS = [
 
 COMPUTE = {
     "setup1": "setup/exposure_init",
+    "setup2": "setup/environment_brdf",
     "prepare1": "prepare/transmittance_lut",
     "prepare2": "prepare/multiscat",
     "prepare3": "prepare/skyview",
     "prepare4": "prepare/froxel",
+    "prepare4_a": "prepare/cloud_environment",
     "prepare5": "prepare/frame_constants",
+    "prepare6": "prepare/star_clear",
+    "prepare7": "prepare/star_project",
+    "prepare8": "prepare/sky_specular",
     "deferred1": "deferred/sky",
+    "deferred1_a": "deferred/clouds",
     "deferred2": "deferred/lighting",
+    "composite": "post/taa",
     "composite1": "post/exposure/measure",
     "composite2": "post/exposure/adapt",
 }
@@ -76,12 +64,6 @@ COMPUTE = {
 def resource_values(properties):
     if len(RT_LIST) > 32:
         raise ValueError("Too many color buffers")
-    if len(RT_LIST) > 20:
-        print("Warning: beyond 20 buffers Iris 1.10.3 may silently bind stale textures.")
-    elif len(RT_LIST) > 16:
-        print(f"Note: {len(RT_LIST)} color buffers exceed the documented 16 "
-              "(tested locally up to 20).")
-
     values = {}
     formats, sizes = [], []
     for i, rt in enumerate(RT_LIST):
@@ -98,48 +80,40 @@ def resource_values(properties):
     values["GENERATED_RT_FORMATS"] = "\n".join(["/*", *formats, "*/"])
     values["GENERATED_RT_SIZES"] = "\n".join(sizes)
 
-    # Use the dimensions of the pack's 2D images for dispatch and LUT indexing.
+    # Absolute LUTs use 8x8 groups. Iris needs literal dispatch dimensions.
     for line in properties.splitlines():
         name, _, declaration = line.partition("=")
         if name.strip().startswith("image.img_"):
             key = name.strip().removeprefix("image.").upper()
             x, y = declaration.split()[-2:]
             values[key + "_SIZE_X"], values[key + "_SIZE_Y"] = x, y
-    w, h = (int(values["IMG_MULTISCAT_SIZE_" + axis]) for axis in "XY")
-    values["IMG_MULTISCAT_WORKGROUPS"] = f"ivec3({(w+7)//8}, {(h+7)//8}, 1)"
+            if x.isdigit() and y.isdigit():
+                values[key + "_WORKGROUPS"] = f"ivec3({(int(x)+7)//8}, {(int(y)+7)//8}, 1)"
     return values
 
 
-def copy_sources(out):
-    properties = (SOURCE / "shaders.properties").read_text("utf8")
-    values = resource_values(properties)
-
+def copy_sources(out, values):
     def expand(text, path):
         result = re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m[1], m[0]), text)
         if match := re.search(r"\{\{.*", result):
             raise ValueError(f"{path}: unresolved template in {match[0]}")
         return result
 
-    def blend(match):
-        return "\n".join(f"{match[1]}.colortex{i} = off" for i in range(len(RT_LIST)))
-
-    properties = re.sub(r"(blend\.\w+)\.gbuffers = off", blend, properties)
-    (out / "shaders.properties").write_text(expand(properties, "shaders.properties"), "utf8")
     for src in SOURCE.rglob("*"):
         rel = src.relative_to(SOURCE)
         if rel.parts[0] == "world0" or rel.parts[:2] == ("textures", "projects"):
             continue
-        if not src.is_file() or rel == Path("shaders.properties"):
+        if not src.is_file():
             continue
         dst = out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if src.suffix == ".glsl":
+        if src.suffix == ".glsl" or rel == Path("shaders.properties"):
             dst.write_text(expand(src.read_text("utf8"), rel), "utf8")
         else:
             shutil.copy2(src, dst)
 
 
-def generate_entries(out):
+def generate_entries(out, values):
     world = out / "world0"
     world.mkdir()
     extensions = {"frag": "fsh", "vert": "vsh", "geom": "gsh", "comp": "csh"}
@@ -172,9 +146,9 @@ def generate_entries(out):
         for level in levels:
             src, dst = (level, level + 1) if direction == "down" else (level + 1, level)
             emit(f"composite{slot}", f"post/bloom/{direction}sample_cs.glsl", ("comp",),
-                 f"BLOOM_SRC colortex{RT_SLOT[chain[src]]}",
-                 f"BLOOM_DST_IMG colorimg{RT_SLOT[chain[dst]]}",
-                 f"BLOOM_SCALE {0.5 ** dst:.24f}".rstrip("0"),
+                 f"BLOOM_SRC {values[chain[src]]}",
+                 f"BLOOM_DST_IMG {values[chain[dst] + '_IMG']}",
+                 f"BLOOM_SCALE {values[chain[dst] + '_SIZE_X']}",
                  f"BLOOM_LEVEL {level}")
             slot += 1
     emit("final", "post/final.glsl", graphics)
@@ -186,8 +160,9 @@ def build(target=SHADERPACK):
     with TemporaryDirectory(dir=target.parent) as tmp:
         out = Path(tmp) / "shaders"
         out.mkdir()
-        copy_sources(out)
-        generate_entries(out)
+        values = resource_values((SOURCE / "shaders.properties").read_text("utf8"))
+        copy_sources(out, values)
+        generate_entries(out, values)
         old = Path(tmp + ".previous")
         if old.exists():
             raise FileExistsError(old)

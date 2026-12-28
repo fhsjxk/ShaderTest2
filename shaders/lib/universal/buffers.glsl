@@ -13,14 +13,19 @@ layout(std430, binding = 0) buffer ExposureBlock
     float exposure;
 } exposureBlock;
 
-// Frame constants: everything identical for every invocation of a frame, computed
-// once by prepare4 instead of once per pixel. See docs/FRAME_CONSTANTS.md for the
-// admission test and the list of what does -- and does not -- belong here.
+// prepare5 writes the active shadow light, sky irradiance and camera state.
 layout(std430, binding = 1) buffer FrameBlock
 {
-    vec4 sunIrradiance;      // RGB, extraterrestrial irradiance after the atmosphere
-    vec4 sunTransmittance;   // RGB, eye -> sun, in the same colour units
-    vec4 sunDirection;       // xyz normalized, w unused
+    vec4 directIrradiance;  // camera beam RGB, w = unattenuated light / sun
+    vec4 directDirection;   // world direction to light, w = tan(shadow half-angle)
+    vec4 sunDirection;      // world direction to sun for the sky, even at night
+    vec4 skySH[9];           // RGB irradiance polynomial in world space, w unused
+
+    // setup1 invalidates history. prepare5 computes the camera transform and
+    // checks the previous stamp. Only composite can mark a frame as completed.
+    mat4 previousViewFromView;
+    ivec4 historyState;     // frame index, width, height, camera mode
+    vec4 temporal;          // current sample offset in UV, history valid, rain
 } frameBlock;
 
 #endif

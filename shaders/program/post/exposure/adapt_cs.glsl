@@ -2,7 +2,7 @@
 #ifdef SHADER_COMP
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
-#include "/lib/lighting/tuning.glsl"
+#include "/lib/post/exposure.glsl"
 
 uniform sampler2D {{RT_LUM}};
 uniform float frameTime;
@@ -22,6 +22,10 @@ const int REDUCE_GROUP = 256;
 void main()
 {
     int tid = int(gl_LocalInvocationID.x);
+    if (EXPOSURE_ADAPT_STRENGTH == 0.0) {
+        if (tid == 0) exposureBlock.exposure = exp2(EXPOSURE_EV);
+        return;
+    }
     ivec2 lumSize = textureSize({{RT_LUM}}, 0);
     int total = lumSize.x * lumSize.y;
 
@@ -58,29 +62,7 @@ void main()
         return;
     }
 
-    // Undo the log encoding: the weighted mean of log2(luma) is the geometric
-    // mean of luma.
-    float averageLuma = exp2(blockSum[0] / max(blockWeight[0], EPS));
-
-    // exposure = TARGET * (REFERENCE_LUMA / averageLuma)^STRENGTH, so the
-    // reference scene receives exactly TARGET and every other scene is pulled
-    // towards it by STRENGTH.
-    float strength = clamp(EXPOSURE_ADAPT_STRENGTH, 0.0, 1.0);
-    float target = EXPOSURE_TARGET
-                 * pow(EXPOSURE_REFERENCE_LUMA / max(averageLuma, EPS), strength);
-    target = clamp(target, EXPOSURE_MIN, EXPOSURE_MAX);
-
-    // Frame-rate independent adaptation; EXPOSURE_ADAPT_RATE is 1/time-constant.
-    float blend = 1.0 - exp(-frameTime * EXPOSURE_ADAPT_RATE);
-
-    // Adapt on log2(exposure), not on the exposure itself. With a fixed fraction
-    // of the *linear* distance, reaching a target below the current value takes
-    // about 2.6x longer than reaching one above it (at the current tuning:
-    // 2.30 s to darken against 0.88 s to brighten, both to within 0.25 stops),
-    // so darkening crawled while brightening snapped. In log space one time
-    // constant is the same number of stops in either direction.
-    float currentLog = log2(max(exposureBlock.exposure, EPS));
-    float targetLog  = log2(max(target, EPS));
-    exposureBlock.exposure = exp2(mix(currentLog, targetLog, blend));
+    float averageLog = blockSum[0] / max(blockWeight[0], EPS);
+    exposureBlock.exposure = adaptExposure(exposureBlock.exposure,averageLog,frameTime);
 }
 #endif

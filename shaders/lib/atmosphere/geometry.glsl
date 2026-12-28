@@ -1,19 +1,43 @@
-// Ray/sphere intersections in atmosphere space
-//
-// Atmosphere model split by responsibility. Dependencies are one-way:
-//   constants -> {geometry, phase, medium} -> transmittance -> scattering
-// `scene` and `skyview` only depend on constants.
-//
-// Units: distances km, coefficients 1/km, radiance scene-linear unitless.
-// See constants.glsl for the provenance of every physical number.
-
 #ifndef ATMOSPHERE_GEOMETRY
 #define ATMOSPHERE_GEOMETRY
 
 #include "/lib/prelude.glsl"
 #include "/lib/atmosphere/constants.glsl"
 
-// ═══ Geometry ═══════════════════════════════════════════════
+// Shared by the transmittance and SkyView parameterizations.
+float horizonCos(float h) {
+    return -sqrt(max(0.0,h*(2.0*PLANET_RADIUS_KM+h))) / (PLANET_RADIUS_KM+h);
+}
+// Distances in atmosphere kilometres from a camera at height h. Vacuum
+// before entry and the portion beyond the first ground hit contribute nothing.
+// Use products of radius differences and conjugate roots near either sphere.
+vec2 airInterval(float h, float mu) {
+    float r = PLANET_RADIUS_KM + h;
+    float b = r * mu;
+    float top = (ATMOSPHERE_THICKNESS_KM - h) * (ATMOSPHERE_RADIUS_KM + r);
+    float disc = b*b + top;
+    if (disc <= 0.0) return vec2(0);
+    float root = sqrt(disc);
+    float end = b > 0.0 ? top / (root + b) : root - b;
+    if (end <= 0.0) return vec2(0);
+    float start = clamp(-top / end,0.0,end);
+
+    float ground = h * (r + PLANET_RADIUS_KM);
+    float groundDisc = b*b - ground;
+    if (b < 0.0 && groundDisc > 0.0)
+        end = min(end, ground / (sqrt(groundDisc) - b));
+    return vec2(start, max(start,end));
+}
+
+// Preserve sub-metre relative height instead of subtracting two planet radii.
+float airHeightAt(float h, vec3 offsetKm) {
+    float y = PLANET_RADIUS_KM + h + offsetKm.y;
+    float horizontal2 = dot(offsetKm.xz,offsetKm.xz);
+    float curvature = horizontal2 / max(sqrt(horizontal2+y*y)+y,EPS);
+    return max(0.0,h+offsetKm.y+curvature);
+}
+
+vec3 zenithDirection(float mu) { return vec3(sqrt(max(0.0,1.0-mu*mu)),mu,0.0); }
 
 float distanceToTopAtmosphereBoundary(float r, float mu)
 {
@@ -21,16 +45,12 @@ float distanceToTopAtmosphereBoundary(float r, float mu)
     return clamp(-r * mu + sqrt(max(0.0, discriminant)), 0.0, 1e6);
 }
 
-bool rayIntersectsGround(float r, float mu)
-{
-    return mu < 0.0 && r * r * (mu * mu - 1.0) + PLANET_RADIUS_KM * PLANET_RADIUS_KM >= 0.0;
-}
-
 // Returns the nearest positive intersection distance, or -1.0 when the ray misses.
 float raySphereIntersect(vec3 origin, vec3 dir, float radius)
 {
     float b = dot(origin, dir);
-    float c = dot(origin, origin) - radius * radius;
+    float r = length(origin);
+    float c = (r - radius) * (r + radius);
     float disc = b * b - c;
     if (disc < 0.0) return -1.0;
     float sqrtDisc = sqrt(disc);
