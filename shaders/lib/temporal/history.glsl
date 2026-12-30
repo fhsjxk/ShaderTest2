@@ -3,8 +3,7 @@
 #include "/lib/universal/buffers.glsl"
 uniform sampler2D {{RT_HDR}};
 uniform int frameCounter;
-uniform mat4 gbufferProjectionInverse;
-uniform mat4 gbufferPreviousProjection;
+#include "/lib/temporal/reprojection.glsl"
 layout(rgba16f) uniform image2D img_taa_even;
 layout(rgba16f) uniform image2D img_taa_odd;
 

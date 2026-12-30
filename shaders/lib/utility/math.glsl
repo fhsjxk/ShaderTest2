@@ -1,5 +1,5 @@
-#ifndef MATH
-#define MATH
+#ifndef UTILITY_MATH
+#define UTILITY_MATH
 
 const float PI = 3.14159265358979323846;
 const float INV_PI = 0.31830988618379067154;

@@ -1,5 +1,5 @@
 #include "/lib/volume/reconstruction.glsl"
-#ifdef ENABLE_TAA
+#ifdef TAA_ENABLED
 #include "/lib/volume/history.glsl"
 uniform sampler2D sampler_taa_even;
 uniform sampler2D sampler_taa_odd;
@@ -18,7 +18,7 @@ void main() {
     #endif
     vec2 uv = (vec2(pixel)+0.5)/vec2(size);
     VolumeEstimate estimate = reconstructVolume(pixel,uv,size);
-    #ifdef ENABLE_TAA
+    #ifdef TAA_ENABLED
     vec4 signal = accumulateVolume(uv,size,estimate);
     saveVolume(pixel,signal,estimate.guide);
     vec4 scene = (frameCounter & 1) == 0 ? texelFetch(sampler_taa_even,pixel,0)

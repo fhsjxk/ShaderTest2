@@ -22,7 +22,7 @@ float cameraAltitudeKm() {
 
 // Original four-sample path from https://www.shadertoy.com/view/msXXDS
 // https://fgarlin.com/blog/spectral-sky/ (Fernando García Liñán)
-#ifdef ENABLE_SPECTRAL
+#ifdef ATM_SPECTRAL
 const vec4 AIR_RAY = vec4(6.605e-3, 1.067e-2, 1.842e-2, 3.156e-2);
 const vec4 AIR_OZONE = vec4(3.472e-3, 3.914e-3, 1.349e-3, 11.03e-5) * 0.5;
 const vec3 AIR_HEIGHTS = vec3(8.5, 22.35, 35.66);

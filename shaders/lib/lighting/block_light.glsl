@@ -2,10 +2,9 @@
 #define LIGHTING_BLOCK_LIGHT
 #include "/lib/prelude.glsl"
 
-// Provisional calibration at maximum block light. The lightmap has no SI unit.
-const float BLOCK_LIGHT_ILLUMINANCE_LUX = 5000.0;
+// User calibration at maximum block light. The lightmap has no SI unit.
 
 float blockIrradiance(float level) {
-    return luxToUnits(BLOCK_LIGHT_ILLUMINANCE_LUX) * level;
+    return luxToUnits(BLOCK_LIGHT_LUX) * level;
 }
 #endif

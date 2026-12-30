@@ -15,7 +15,7 @@
 #else
 uniform sampler2D BLOOM_SRC;
 #endif
-layout({{RT_BLOOM1_FORMAT}}) uniform writeonly image2D BLOOM_DST_IMG;
+layout({{RT_HALF_FORMAT}}) uniform writeonly image2D BLOOM_DST_IMG;
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 // Relative dispatch size. Iris reads this from the *preprocessed* source with a

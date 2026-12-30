@@ -10,18 +10,21 @@ from check_pack import build, expand
 def run(root, ctx, spectral, density):
     def compile_pass(name):
         text = expand(root,root/'world0'/f'{name}.csh').replace('460 compatibility','460 core')
-        text = text.replace('#define TEMP_VOLUMETRIC_CLOUDS','').replace('#define ENABLE_TAA','')
+        text = text.replace('#define CLOUD_PROTOTYPE','').replace('#define TAA_ENABLED','')
         text = re.sub(r'(?m)^#define AEROSOL_DENSITY_MULT [0-9.]+',
                       f'#define AEROSOL_DENSITY_MULT {density}',text)
         if spectral:
-            text = text.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
+            text = text.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
+        else:
+            text = text.replace('#define ATM_SPECTRAL','')
         return ctx.compute_shader(text)
 
     sizes = {'transmit_lut': (256,64), 'multiscat': (32,64), 'skyview': (512,512),
              'froxel': (54,160), 'sky': (64,32)}
+    slots = {'froxel':21, 'sky':19}
     textures = {k:ctx.texture(size,4,dtype='f2') for k,size in sizes.items()}
-    phase = ctx.texture((1025,1),4,(root/'textures/phase_lut.dat').read_bytes(),dtype='f2')
-    frame = ctx.buffer(bytes(288))
+    phase = ctx.texture((1024,1),4,(root/'textures/phase_lut.dat').read_bytes(),dtype='f2')
+    frame = ctx.buffer(bytes(320))
     frame.bind_to_storage_buffer(1)
     sun = np.radians(40.0)
     programs = {}
@@ -32,7 +35,7 @@ def run(root, ctx, spectral, density):
         cs = programs[slot]
         for i,(key,tex) in enumerate(textures.items()):
             tex.repeat_x = tex.repeat_y = False
-            name = 'sampler_'+key
+            name = f'colortex{slots[key]}' if key in slots else 'sampler_'+key
             if name in cs:
                 tex.use(i)
                 cs[name].value = i
@@ -53,7 +56,8 @@ def run(root, ctx, spectral, density):
         if output:
             tex = textures[output]
             tex.bind_to_image(0)
-            cs['img_'+output].value = 0
+            name = f'colorimg{slots[output]}' if output in slots else 'img_'+output
+            cs[name].value = 0
             w,h = sizes[output]
             cs.run((w+7)//8,(h+7)//8)
         else:

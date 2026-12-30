@@ -17,8 +17,12 @@ struct FroxelGrid {
 
 FroxelGrid froxelGrid(float h, float mu, vec2 interval) {
     float span = interval.y - interval.x;
-    float entry = min(h,ATMOSPHERE_THICKNESS_KM);
-    float exitHeight = mu < horizonCos(h) ? 0.0 : ATMOSPHERE_THICKNESS_KM;
+    float entry = clamp(h,0.0,ATMOSPHERE_THICKNESS_KM);
+    // Determine the exit shell without another intersection or square root.
+    float r = PLANET_RADIUS_KM+h;
+    float floorRadius = PLANET_RADIUS_KM+SCENE_FLOOR_KM;
+    bool hitsFloor = mu < 0.0 && r*r*mu*mu > (h-SCENE_FLOOR_KM)*(r+floorRadius);
+    float exitHeight = hitsFloor ? SCENE_FLOOR_KM : ATMOSPHERE_THICKNESS_KM;
     // Near sea level, adjacent columns straddling the horizon can end
     // metres or a thousand kilometres away. Share a distance grid across
     // them and clip the values at the true exit, then release it aloft.
@@ -76,14 +80,14 @@ AerialTransport froxelBoundary(sampler2D atlas, vec2 uv, int boundary) {
 }
 
 // Interpolate by physical length, including the partial last interval at a
-// ground hit or atmosphere exit. A logarithmic fraction biases short paths.
+// scene floor or atmosphere exit. A logarithmic fraction biases short paths.
 AerialTransport sampleAerial(sampler2D atlas, vec2 uv, vec2 interval, float mu, float distanceKm) {
     float span = interval.y - interval.x;
     float d = clamp(distanceKm - interval.x,0.0,span);
     if (d <= 0.0 || any(lessThanEqual(froxelTileSize(textureSize(atlas,0)),
                                       ivec2(2*FROXEL_PADDING)))) return clearAirPath();
 
-    FroxelGrid grid = froxelGrid(cameraAltitudeKm(),mu,interval);
+    FroxelGrid grid = froxelGrid(sceneAltitudeKm(),mu,interval);
     int upper = upperBoundary(grid,d);
     float lo = froxelBoundaryKm(grid,upper-1);
     float hi = min(froxelBoundaryKm(grid,upper),span);

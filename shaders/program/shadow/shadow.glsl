@@ -40,7 +40,7 @@ void main() {
         vec2 scale = vec2(imageSize(img_water_depth))/float(shadowMapResolution);
         gl_Position = vec4(waterMapPosition(waterPoint)*scale,0.0,1.0);
     } else {
-        gl_Position = warpShadowClip(ftransform());
+        gl_Position = warpShadowClip(gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex));
     }
     textureUV = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
 }

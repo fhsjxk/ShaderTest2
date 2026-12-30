@@ -1,5 +1,5 @@
-#ifndef LUNAR_SURFACE
-#define LUNAR_SURFACE
+#ifndef CELESTIAL_LUNAR_SURFACE
+#define CELESTIAL_LUNAR_SURFACE
 #include "/lib/celestial/moon.glsl"
 uniform sampler2D moonAlbedoTex;
 uniform sampler2D moonNormalTex;
@@ -41,18 +41,4 @@ vec3 lunarSurface(vec2 p, mat3 discToWorld, vec3 V, vec3 sun) {
     return albedo*diffuse*(MOON_ALBEDO/(meanY*(2.0*A/3.0+0.5*B)));
 }
 
-// Intersect the view ray with the projected disc. Only covered pixels
-// sample the two source maps. Dark terrain still occludes background stars.
-vec3 lunarBackground(vec3 ray, vec3 moon, vec3 sun, vec4 trans, vec3 background) {
-    if (dot(ray,moon) <= 0.0) return background;
-    vec3 offset = cross(ray,moon)/MOON_SIN_RADIUS;
-    if (dot(offset,offset) >= 1.0) return background;
-    float tilt = radians(sunPathRotation);
-    vec3 pole = vec3(0,-sin(tilt),cos(tilt));
-    vec3 right = normalize(cross(moon,pole));
-    vec3 up = cross(right,moon);
-    vec2 p = vec2(dot(ray,right),dot(ray,up))/MOON_SIN_RADIUS;
-    vec3 disc = lunarSurface(p,mat3(right,up,-moon),-ray,sun);
-    return disc*SUN_IRRADIANCE*projectLight(trans);
-}
 #endif

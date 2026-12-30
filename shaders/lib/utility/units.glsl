@@ -23,7 +23,7 @@
 #ifndef UTILITY_UNITS
 #define UTILITY_UNITS
 
-const float NITS_PER_UNIT = 20000.0;
+const float NITS_PER_UNIT = 5000.0;
 
 float luxToUnits(float lux) { return lux / NITS_PER_UNIT; }
 float nitsToUnits(float nits)  { return nits / NITS_PER_UNIT; }

@@ -12,6 +12,14 @@ vec3 worldMoonDirection(mat4 inverseView) {
     return normalize(mat3(inverseView)*moonPosition);
 }
 
+mat3 lunarBasis(vec3 moon) {
+    float tilt = radians(sunPathRotation);
+    vec3 pole = vec3(0,-sin(tilt),cos(tilt));
+    vec3 right = normalize(cross(moon,pole));
+    vec3 up = cross(right,moon);
+    return mat3(right,up,-moon);
+}
+
 // Analytic sphere approximation for scene illuminance. The disc itself
 // uses the mapped normal and the same geometric Sun-Moon angle.
 float moonToSunRatio(vec3 moon, vec3 sun) {

@@ -1,47 +1,47 @@
 #include "/lib/lighting/ggx_sampling.glsl"
 #include "/lib/lighting/sky_specular.glsl"
 
-#ifdef TEMP_VOLUMETRIC_CLOUDS
-uniform sampler2D sampler_cloud_env;
+#ifdef CLOUD_PROTOTYPE
+uniform sampler2D {{RT_CLOUD_ENV}};
 #else
 uniform sampler2D sampler_skyview;
+uniform vec3 sunDirection;
 #endif
-layout(rgba16f) uniform writeonly image2D img_sky_specular;
+layout(rgba16f) uniform writeonly image2D {{RT_SKY_SPECULAR_IMG}};
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
-const ivec3 workGroups = {{IMG_SKY_SPECULAR_WORKGROUPS}};
+const ivec3 workGroups = ivec3(9,60,1);
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    int row = pixel.y/SPEC_SIZE.y;
-    int altitudeLayer = row/SPEC_LAYERS;
-    int layer = row%SPEC_LAYERS;
-    float alpha2 = ggxAlpha2(skyLayerRoughness(layer));
-    vec2 angles = PI*vec2(pixel % SPEC_SIZE)/vec2(SPEC_SIZE-1);
-    #ifdef TEMP_VOLUMETRIC_CLOUDS
-    angles.x *= 2.0;
-    #else
-    const vec3 axis = vec3(1,0,0);
+    int altitudeLayer = pixel.y < SPEC_LAYERS*SPEC_SEA_SIDE ? 0 : 1;
+    int side = altitudeLayer == 0 ? SPEC_SEA_SIDE : SPEC_SIZE.x;
+    if (pixel.x >= side) return;
+    int y = pixel.y-altitudeLayer*SPEC_LAYERS*SPEC_SEA_SIDE;
+    float alpha2 = ggxAlpha2(skyLayerRoughness(y/side));
+    vec3 R = environmentDirection(ivec2(pixel.x,y%side),side,altitudeLayer);
+    vec3 T = normalize(vec3(-R.z,0,R.x));
+    #ifndef CLOUD_PROTOTYPE
+    vec3 axis = normalize(sunDirection);
     #endif
-    vec3 radial = vec3(cos(angles.x),0,sin(angles.x));
-    vec3 R = radial*sin(angles.y) + vec3(0,cos(angles.y),0);
-    vec3 T = vec3(-radial.z,0,radial.x);
     mat3 basis = mat3(T,cross(R,T),R);
     float h = skyAltitudeKm(altitudeLayer);
     vec3 sum = vec3(0);
     float weight = 0.0;
     const int SAMPLES = 64;
     for (int i=0; i<SAMPLES; ++i) {
-        vec2 xi = ggxSequence(i,SAMPLES);
+        vec2 xi = hammersley2D(i,SAMPLES);
         // With V=N=R, only NoH^2 > 1/2 can reflect above the tangent plane.
         xi.x /= 1.0 + alpha2;
         vec3 H = sampleGGXHalf(xi,alpha2);
         vec3 L = reflect(vec3(0,0,-1),H);
-        #ifdef TEMP_VOLUMETRIC_CLOUDS
-        sum += cloudEnvironment(sampler_cloud_env,basis*L,altitudeLayer).rgb*L.z;
+        #ifdef CLOUD_PROTOTYPE
+        sum += cloudEnvironment({{RT_CLOUD_ENV}},basis*L,altitudeLayer).rgb*L.z;
         #else
-        sum += sampleSkyViewLUT(sampler_skyview,basis*L,axis,h,altitudeLayer)*L.z;
+        vec3 dir = basis*L;
+        if (altitudeLayer == 1 || dir.y >= 0.0)
+            sum += sampleSkyViewLUT(sampler_skyview,dir,axis,h,altitudeLayer)*L.z;
         #endif
         weight += L.z;
     }
-    imageStore(img_sky_specular,pixel,vec4(sum/weight,1));
+    imageStore({{RT_SKY_SPECULAR_IMG}},pixel,vec4(sum/weight,1));
 }

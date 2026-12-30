@@ -13,7 +13,7 @@ float schlickWeight(float cosine) {
 // lobe over its hemisphere gives 1 before the surface cosine and clipping.
 float diffuseBRDF(float VoL, float retroWeight) {
     if (retroWeight <= 0.0) return INV_PI;
-    const float exponent = 2.0;
+    const float exponent = 3.0;
     float retro = (exponent + 1.0) * 0.5 * INV_PI * pow(saturate(VoL), exponent);
     return mix(INV_PI, retro, retroWeight);
 }

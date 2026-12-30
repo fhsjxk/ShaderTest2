@@ -9,8 +9,9 @@ uniform sampler2D phaseLutTex;
 // The effective phase already includes fixed-path aerosol scattering orders.
 // Do not divide by 4 pi or apply an additional gain to either medium.
 float aerosolPhase(vec3 viewDir, vec3 sunDir) {
-    float x = 1024.0 * sqrt(clamp(0.5*length(viewDir-sunDir),0.0,1.0));
-    int i = min(1023,int(x));
+    int last = textureSize(phaseLutTex,0).x-1;
+    float x = float(last) * sqrt(clamp(0.5*length(viewDir-sunDir),0.0,1.0));
+    int i = min(last-1,int(x));
     ivec2 pos = ivec2(i,0);
     vec4 p = mix(texelFetch(phaseLutTex,pos,0),texelFetch(phaseLutTex,pos+ivec2(1,0),0),x-float(i));
     float c = clamp(AEROSOL_DENSITY_MULT,0.5,4.0);

@@ -1,13 +1,15 @@
 #include "/lib/lighting/sky_sh.glsl"
 #include "/lib/atmosphere/skyview.glsl"
 #include "/lib/atmosphere/transmittance.glsl"
-#ifdef ENABLE_TAA
+uniform mat4 gbufferProjection;
+#ifdef TAA_ENABLED
 #include "/lib/temporal/camera.glsl"
 #endif
+uniform vec3 sunPosition;
 uniform sampler2D sampler_transmit_lut;
-#ifdef TEMP_VOLUMETRIC_CLOUDS
+#ifdef CLOUD_PROTOTYPE
 #include "/lib/clouds/environment.glsl"
-uniform sampler2D sampler_cloud_env;
+uniform sampler2D {{RT_CLOUD_ENV}};
 #else
 uniform sampler2D sampler_skyview;
 #endif
@@ -29,7 +31,7 @@ void projectSky(int lane, vec3 sun, float altitude) {
     float phi = (float(lane)+0.5)*dPhi;
     vec2 axis = solarAxis(sun);
     vec2 azimuth = axis*cos(phi) + vec2(-axis.y,axis.x)*sin(phi);
-    #ifndef TEMP_VOLUMETRIC_CLOUDS
+    #ifndef CLOUD_PROTOTYPE
     float u = sin(0.5*phi); // SkyView folds both sides of the solar meridian.
     #endif
     float horizon = acos(horizonCos(altitude));
@@ -43,8 +45,8 @@ void projectSky(int lane, vec3 sun, float altitude) {
         // Integral of sin(theta) over this cell, including its azimuth width.
         float solidAngle = dPhi*2.0*sin(theta)*sin(span/float(ROWS));
         vec3 w = vec3(azimuth.x*sin(theta),cos(theta),azimuth.y*sin(theta));
-        #ifdef TEMP_VOLUMETRIC_CLOUDS
-        vec3 radiance = cloudEnvironment(sampler_cloud_env,w,1).rgb;
+        #ifdef CLOUD_PROTOTYPE
+        vec3 radiance = cloudEnvironment({{RT_CLOUD_ENV}},w,1).rgb;
         #else
         float v = 0.5 + 0.5*sign(t)*sqrt(abs(t));
         vec3 radiance = sampleSkyViewUnit(sampler_skyview,vec2(u,v),1);
@@ -75,15 +77,20 @@ void main() {
 
     // Iris selects the caster. Using a second local time threshold can put
     // the light and the shadow projection on opposite sides of the sky.
-    #ifdef ENABLE_TAA
+    #ifdef TAA_ENABLED
     prepareTemporalCamera(gbufferModelViewInverse,sun);
     #endif
     vec3 light = normalize(mat3(gbufferModelViewInverse)*shadowLightPosition);
     bool lunar = dot(light,sun) < 0.0;
     float radius = lunar ? asin(MOON_SIN_RADIUS) : SUN_ANGULAR_RADIUS_RAD;
-    float ratio = lunar ? moonToSunRatio(worldMoonDirection(gbufferModelViewInverse),sun) : 1.0;
+    vec3 moon = worldMoonDirection(gbufferModelViewInverse);
+    float moonRatio = moonToSunRatio(moon,sun);
+    float ratio = lunar ? moonRatio : 1.0;
     vec4 T = beam(sampler_transmit_lut,altitude,light.y);
     frameBlock.directIrradiance = vec4(SUN_IRRADIANCE*ratio*projectLight(T),ratio);
     frameBlock.directDirection = vec4(light,tan(radius*SHADOW_ANGLE_SCALE));
-    frameBlock.sunDirection = vec4(sun,0);
+    frameBlock.sunDirection = vec4(sun,altitude);
+    frameBlock.moonDirection = vec4(moon,moonRatio);
+    vec4 clip = gbufferProjection*vec4(sunPosition,0.0);
+    frameBlock.solarProjection = clip.w > EPS ? vec4(0.5*clip.xy/clip.w,1,0) : vec4(0);
 }

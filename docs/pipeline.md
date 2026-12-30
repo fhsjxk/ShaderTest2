@@ -1,6 +1,6 @@
 # 主世界渲染管线
 
-[逐个查看 56 个 Pass 的输入、处理、输出和对应源码](passes.md)
+[逐个查看 58 个 Pass 的输入、处理、输出和对应源码](passes.md)
 
 第一次阅读建议先看[从一个像素读懂 ShaderTest2](overview.md)。本文记录当前代码。设计目标见[目标架构](rendering-architecture.md)，后续任务见[重构计划](refactor-plan.md)。实际的资源声明在 [shaders.properties](../shaders/shaders.properties)，入口映射和颜色附件表在 [build.py](../build.py)。
 
@@ -13,11 +13,12 @@
 | prepare3 | 512 × 512 RGBA16F。前 256 行是海平面，后 256 行是相机高度。两层都不含日盘、星点和显示修色 | 镜面反射按海拔选层。球谐漫射和默认屏幕天空取相机层 |
 | prepare4 | 屏幕视锥中的单散射、多重散射与透射率 | deferred2 在地表光照后合成空气透视 |
 | prepare4_a | 临时云原型。两层低频含云环境与地面云影 | prepare5、prepare8、水面和地表直射 |
-| prepare5 | SSBO 1 的前三个 vec4 保存当前主光照度、主光方向与阴影角半径正切、太阳方向，随后九个 vec4 保存天空球谐系数。前 192 字节是光照，后 96 字节是时域相机状态 | deferred2 用主光计算直射，用世界空间法线重建漫射照度 |
+| prepare5 | SSBO 1 的前三个 vec4 保存当前主光照度、主光方向与阴影角半径正切、太阳方向，随后九个 vec4 保存天空球谐系数。前 192 字节是光照，接着 96 字节是时域相机状态，末尾 32 字节是月亮方向、照度比和太阳投影。太阳方向的 w 存相机大气高度（km） | deferred2 用主光计算直射，用世界空间法线重建漫射照度 |
 | prepare6、7 | 计算星表的分块链表 | 仅屏幕星点 |
-| prepare8 | 96 × 384 RGBA16F，两个高度各四层 96 × 48 的 GGX 预过滤天空，对应感知粗糙度 0.0625、0.25、0.5625、1 | 地表镜面反射。按平方分层，采样时开平方还原层坐标。晴空保留粗糙度 0 的端点 |
+| prepare8 | 72 × 480 RGBA16F，海平面四层 48²、相机四层 72² 的 GGX 预过滤天空，对应感知粗糙度 0.0625、0.25、0.5625、1 | 地表镜面反射。按平方分层，采样时开平方还原层坐标。晴空保留粗糙度 0 的端点 |
+| deferred、deferred1_a | 半分辨率 GTAO、全分辨率时域重建 | deferred2 的天空漫射方向和局部可见度 |
 | deferred1、2 | 屏幕天空回退图和线性 HDR | 后续透明绘制及可选 TAA |
-| composite | 透明绘制后执行地形 TAA | 当帧地形结果 → composite1，前帧留作重投影 |
+| composite | 透明绘制后执行 TAA 并写入 img_velocity 速度图 | 当帧抗锯齿结果 → composite1，前帧留作重投影 |
 | composite_a | 在半分辨率积分雾、水下介质、临时云 | 辐亮度差值、透射率和距离 → composite1 |
 | composite1 | 全分辨率重建，体积历史单独重投影，与场景合成 | C3 → composite2 测光、composite4 的首层 Bloom、final |
 
@@ -37,29 +38,41 @@
 |---|---|---|
 | VERTEX_LIGHT_TRANSMISSION | 按 ATM_PER_PIXEL_LIGHT 选择表面查表或相机近似 | 地形顶点计算入射光透射，阴影和 BRDF 仍逐像素 |
 | VERTEX_VIEW_TRANSMISSION | 按 ATM_PER_PIXEL_VIEW 选择逐像素积分或 Froxel | 地形顶点积分出射透射，散射仍来自 Froxel |
-| VERTEX_SKY_DIFFUSE | 用着色法线逐像素重建天空漫射照度 | 地形顶点按法线求球谐，涟漪扰动处回退到逐像素 |
+| VERTEX_SKY_DIFFUSE | 用着色法线逐像素重建天空漫射照度 | 地形顶点按法线求球谐，涟漪扰动或 GTAO 改变方向时回退到逐像素 |
 | VERTEX_ENV_HEIGHT | 按像素高度比较 | 地形和前向水面在顶点算垂直距离平方之差的一半，插值后按符号选层，避免对离散编号插值 |
 
-前三项任一开启时，[地形阶段](../shaders/lib/lighting/vertex.glsl)在片元插值完成后写入 C15。前两通道分别存压缩的入射和视线透射率，后两通道保存半精度 RGB 漫射照度。单张 4K RGBA32UI 约 126.6 MiB，实际分配还取决于 Iris。高度选层单独使用 C1.a 的最高位，255 仍表示非地形。顶点很密、遮挡多或三角形很大时应分别比较 GPU 时间与插值误差。
+前三项任一开启时，[地形阶段](../shaders/lib/lighting/vertex.glsl)在片元插值完成后写入 C15。前两通道分别存压缩的入射和视线透射率，后两通道保存半精度 RGB 漫射照度。A 的高 16 位标记有效数据。尺寸不符或标记缺失时沿用非顶点路径，C15 不占自定义图像名额。单张 4K RGBA32UI 约 126.6 MiB，实际分配还取决于 Iris。高度选层单独使用 C1.a 的最高位，255 仍表示非地形。顶点很密、遮挡多或三角形很大时应分别比较 GPU 时间与插值误差。
 
 **镜面环境为何用两张表？** prepare8 生成的 sky_specular 回答某方向、某粗糙度能看到什么颜色。setup2 的 env_brdf 用 128 × 128 个视角和粗糙度组合、每格 512 个方向，预积分 GGX 响应。deferred2 取出 A、B，用 `clamp(F0 × A + B, 0, 1)` 在漫射与镜面间分配权重。64 KiB 的 RG16F 表与天气、太阳位置无关。该分离近似会损失部分掠射角下的方向细节。
 
+## GTAO 与天空漫射
+
+GTAO_ENABLED 默认开启，依赖 TAA_ENABLED。关闭任一选项后，两个计算入口只保留空工作组，不分配 GTAO 历史图像，天空漫射恢复原有法线与顶点 AO。
+
+- [地平线积分](../shaders/lib/lighting/gtao.glsl)和体积积分共用四帧轮换的半分辨率采样位置。GTAO_RADIUS 默认 1.5 m。每个采样点取三个绕视线旋转的切面，每侧最多查询四次深度。按余弦权重积分可见弧及其方向矩，得到可见度和世界空间 Bent Normal。无有效遮挡时保持着色法线。
+- [时域上采样](../shaders/lib/temporal/gtao.glsl)按视深和法线筛选四个邻点。静态地形沿用 TAA 相机回投和前帧线性深度，逐点检查深度、方向和可见度变化。GTAO_HISTORY_WEIGHT 默认上限 0.85。没有可靠速度的表面只做空间重建。4K 下半分辨率 RGBA16F 与两张全分辨率 RGBA8 合计约 79.1 MiB。
+- [延迟光照](../shaders/lib/deferred/opaque.glsl)沿 Bent Normal 计算九项天空球谐，漫射权重为天空光等级乘 min(顶点 AO, GTAO 可见度)。镜面环境保留原顶点 AO，直射、方块光和阴影偏移均沿用原路径。屏幕外和被前景完全挡住的几何无法参与地平线搜索。细枝、视野边缘和快速移动时仍需实测。
+
 ## 静态地形的时域抗锯齿
 
-`ENABLE_TAA` 默认开启，`TAA_HISTORY_WEIGHT` 默认 0.88，表示上一帧的最大混合权重。当前只对有可靠相机运动的静态地形执行亚像素采样和历史累积。
+`TAA_ENABLED` 默认开启，`TAA_HISTORY_WEIGHT` 默认 0.88，表示上一帧的最大混合权重。只覆盖静态地形。
 
-1. [setup1](../shaders/program/setup/exposure_init_cs.glsl) 将历史标记为无效。[prepare5](../shaders/lib/temporal/camera.glsl) 计算八帧零均值抖动和当前视图到上一帧视图的变换。相机位置的整数与小数部分分别求差。FrameBlock 的第 192、256、272 字节分别开始存放变换矩阵、上一帧完成标记与尺寸模式、抖动与有效性等参数。
-2. [地形顶点阶段](../shaders/program/gbuffers/common.glsl)在裁剪空间减去采样偏移，[地表重建](../shaders/lib/deferred/opaque.glsl)时补回。colortex3 的 RGB 保存未曝光的线性场景颜色，A 保存以米为单位的正向视图深度。天空、已分类植被、实体和手等写入零深度，前向水面通过独立 alpha 混合把深度清零。
-3. [时域重建](../shaders/lib/temporal/resolve.glsl)在无抖动的像素中心计算上一帧 UV，二者的差就是相机运动，无需另存速度图。历史双线性过滤前逐个检验四个邻点的深度，排除出屏、深度不匹配及不参与累积的样本。当前帧 3 × 3 邻域提供 YCoCg 范围和方差，镜头运动与亮度突变会降低历史权重。
+1. [setup1](../shaders/program/setup/exposure_init_cs.glsl) 将历史标记为无效。[prepare5](../shaders/lib/temporal/camera.glsl) 使用 Halton(2,3) 第 1–8 项减去周期均值 (57/128, 1/2)，计算八帧零均值抖动和当前视图到上一帧视图的变换。相机位置的整数与小数部分分别求差。FrameBlock 的第 192、256、272 字节分别开始存放变换矩阵、上一帧完成标记与尺寸模式、抖动与有效性等参数。
+2. [通用顶点阶段](../shaders/program/gbuffers/common.glsl)在裁剪空间减去采样偏移，[地表重建](../shaders/lib/deferred/opaque.glsl)时补回。colortex3 的 RGB 保存未曝光的线性场景颜色，A 保存地形正向视深（米）。实体、方块实体和手不抖动，历史深度为零。天空、已分类植被等写入零深度，前向水面通过独立 alpha 混合把深度清零。
+3. [时域重建](../shaders/lib/temporal/resolve.glsl)在无抖动的像素中心计算上一帧 UV，地形直接使用矩阵重投影。历史双线性过滤前逐个检验四个邻点的深度，排除出屏、深度不匹配及不参与累积的样本。当前帧 3 × 3 邻域提供 YCoCg 范围和方差，镜头运动与亮度突变会降低历史权重。
 4. [composite](../shaders/program/post/taa_cs.glsl)按帧号奇偶只读上一张、只写当前张，并更新完成标记。两张全分辨率 RGBA16F 自定义图像各保存 RGB 与当前深度，跨帧保留，4K 合计约 126.6 MiB。关闭 TAA 时不分配地形和体积历史，取消时域抖动，composite 仅保留一个空工作组。composite1 在同一像素直接读写 C3。
+
+开启 TAA_ENABLED 与 [TAA_MOTION_VIEW](../shaders/lib/debug/taa_motion.glsl)，关闭透明诊断，在 RenderDoc 查看 final 输出。读取 img_velocity，RG 表示上一帧 UV 减当前 UV 的像素位移，向右和向上为正，解码为 (RG − 0.5) × 32，范围 ±16 px。静止为中灰，未参与、全局历史失效或投影出界为黑。该视图不显示逐样本深度拒绝结果。
+
+composite 直接使用算出的运动，同时逐像素覆盖 img_velocity（RG16F，单张 4K 约 31.6 MiB）。RenderDoc 在此 dispatch 后查看 img_velocity，原始值单位为像素，未编码，双通道大于 64000 为无效。仅调试显示读取此图，不跨帧依赖。关闭 TAA 时不读写。
 
 历史在首帧、帧号不连续、窗口尺寸或视角模式变化、眼部介质变化、明显变焦或转向、跨帧位移达到 8 m、日照或降雨突变时丢弃。当前只生成主世界入口，重新执行 setup1 会清除有效标记。实体、手、植被、水和远景的独立速度仍需后续实现。云使用独立于地形的体积历史，地形上的云影与湿地高光按亮度变化调低历史权重。
 
 ## 原版地表与降雨
 
-GBuffer 和阴影共用[材质裁剪](../shaders/lib/materials/cutout.glsl)，按作者经验值丢弃纹理 alpha 小于 0.52 的片元。顶点 alpha 表示 AO，不参与裁剪。普通材质与水的折射率各自由材质库和水体光学库定义。[方块光](../shaders/lib/lighting/block_light.glsl)统一换算照度，最高亮度的 20 lux 为经验标定。
+GBuffer 和阴影共用[材质裁剪](../shaders/lib/materials/cutout.glsl)，按作者经验值丢弃纹理 alpha 小于 0.52 的片元。顶点 alpha 表示 AO，不参与裁剪。普通材质与水的折射率各自由材质库和水体光学库定义。[方块光](../shaders/lib/lighting/block_light.glsl)统一换算照度，满级默认 5000 lux 为经验标定。
 
-[方块映射](../shaders/block.properties)给常见原版地形分配 11 个类别。[地形顶点阶段](../shaders/program/gbuffers/common.glsl)读取 [mc_Entity.x](../IrisShaders/docs/src/content/docs/current/Reference/Attributes/mc_Entity.mdx)，把无雪草方块的侧面和底部归到土壤。分类经 flat 插值传给片元。未列出的地形使用 0，实体、手持等非地形使用 255。
+[方块映射](../shaders/block.properties)给常见原版地形分配 11 个类别。[地形顶点阶段](../shaders/program/gbuffers/common.glsl)读取 [mc_Entity.x](../IrisShaders/docs/src/content/docs/current/Reference/Attributes/mc_Entity.mdx)，把无雪草方块的侧面和底部归到土壤。分类经 flat 插值传给片元。未列出的地形使用 0，非地形使用 255。
 
 | 附件 | RGB | A |
 | --- | --- | --- |
@@ -80,7 +93,7 @@ Iris 的 [shadowLightPosition](../IrisShaders/docs/src/content/docs/current/Refe
 
 [月面着色](../shaders/lib/celestial/lunar_surface.glsl)按 sRGB 解码漫反射，根据球面坐标和原始法线图的通道中位数拟合物体空间法线。Oren–Nayar 的均方根坡度暂取 30°。更换贴图需重新核对编码。
 
-[天空分支](../shaders/lib/deferred/sky.glsl)把 Iris 的 moonPosition 从视空间转到世界空间，仅月盘内的像素读取原始两张贴图。将月面法线变换到世界空间，直接以太阳方向和观察方向计算 Oren–Nayar。月盘遮挡星点并经过大气和云，水面环境回退使用同一函数。日月方向相反时接近满月，不用游戏月相编号。没有月相贴图缓存。为控制采样器数量，deferred2 通过只读 imageLoad 读取反照率和 Lightmap。
+prepare9 每帧按 Iris 日月方向计算月面光照，将大气外线性辐亮度和覆盖率写入 C24 左半。日月方向相反时接近满月。[天空分支](../shaders/lib/deferred/sky.glsl)和水面按各自视线读取第 0 级并施加大气透射，暗月面仍遮住星点。
 
 [写入](../shaders/program/shadow/shadow.glsl)与[读取](../shaders/lib/lighting/shadow_filter.glsl)共用正交投影畸变，保留线性深度。原版裁切使用与 GBuffer 相同的纹理 alpha 阈值。当前只读 [shadowtex1](../IrisShaders/docs/src/content/docs/current/Reference/Buffers/shadowtex.mdx) 的不透明与裁切深度。透明物体的彩色透射留给后续，方块光不投影。
 
@@ -105,17 +118,18 @@ Iris 的 [shadowLightPosition](../IrisShaders/docs/src/content/docs/current/Refe
 
 ## 体积云（临时原型）
 
-`TEMP_VOLUMETRIC_CLOUDS` 默认开启。关闭后两个新增计算入口只执行空工作组，下游切回晴空路径。代码集中在 [clouds](../shaders/lib/clouds) 下，可单独替换。
+`CLOUD_PROTOTYPE` 默认开启。关闭后两个新增计算入口只执行空工作组，下游切回晴空路径。代码集中在 [clouds](../shaders/lib/clouds) 下，可单独替换。
 
 - [密度与积分](../shaders/lib/clouds/prototype.glsl)使用现有 cloud_coverage.png、分层三维噪声和风场。单层球壳默认从海平面以上 1350 m 延伸到 2950 m，仅半径随大气倍率变化。默认 `CLOUD_COVERAGE` 为 0.4，`CLOUD_DENSITY` 恢复为 1.0。前者控制天气场阈值，后者只缩放消光。降雨仍会增加云量。
 - 覆盖率按现有贴图和密度公式静态估算。晴天在 65.536 km 周期内均匀抽取 65,536 个位置，垂直穿过云层取 40 个中点，按云柱不透明度超过 50% 统计。上版参数 0.5 / 0.75 得到约 68.2%，当前参数得到约 33.1%。这项估算只代表水平投影下的面积，实际屏幕占比还受朝向、海拔和天气影响。
-- [环境路径](../shaders/program/prepare/cloud_environment_cs.glsl)每帧写入两层 192 × 96 的全方位环境，供球谐、GGX、水面使用。云影另用一张 192 × 192 的 R16F 近似地面透射图，覆盖相机周围 4 km 宽的区域。
+- [环境路径](../shaders/program/prepare/cloud_environment_cs.glsl)每帧写入136 × 240 的环境图集（海平面 104²、相机 136²），供球谐、GGX、水面使用。云影另用一张 192 × 192 的 R16F 近似地面透射图，覆盖相机周围 4 km 宽的区域。
+- [环境映射](../shaders/lib/lighting/environment_map.glsl)以世界 +Y 为上。含云环境和 GGX 图都把海平面八面体的上四面旋转铺满正方形，相机保留八面。内部共边连续，每块外圈留 1 像素，海平面复制边缘，相机跨折缝反向取邻面。向下反射使用相机图。晴空 SkyView 单独保留太阳相对坐标和地平线加密。
 - [屏幕路径](../shaders/program/volume/integrate_cs.glsl)按宽高各半、默认 40 步独立积分，在空气中遇水面或不透明几何截断。按云的光学权重估算代表距离，从 Froxel 读取前景空气。按深度重建后同时遮挡背景、星点和日盘。
 - 原型只积分最近一段云壳，最远 768 km。使用简化的多阶散射和单一代表深度。厚云扩散、多层、雷暴、闪电、完整云隙光及透明物体的精确排序仍未实现。细枝、地平线和穿云时的噪声需留待实测。
 
 ## 单段静水与玻璃
 
-默认开启 [TEMP_WATER_WAVES 临时原型](../shaders/lib/water/waves_prototype.glsl)。16 组 Gerstner 波按深水色散传播，波长约 0.24–7.5 m。只扰动近水平水面的菲涅耳与反射法线，远处按像素覆盖范围淡出短波。水面几何、水深图、透射采样位置和焦散仍沿用静水路径。关闭该选项恢复平面法线。
+默认开启 [WATER_WAVE_PROTOTYPE 临时原型](../shaders/lib/water/waves_prototype.glsl)。16 组 Gerstner 波按深水色散传播，波长约 0.24–7.5 m。只扰动近水平水面的菲涅耳与反射法线，远处按像素覆盖范围淡出短波。水面几何、水深图、透射采样位置和焦散仍沿用静水路径。关闭该选项恢复平面法线。
 
 [deferred2](../shaders/program/deferred/lighting_cs.glsl) 每帧覆盖全分辨率 img_opaque（RGBA16F，3840×2160 约 63.3 MiB）。RGB 存地表在空气透视与云合成前的直接和间接光，A 存相机到表面的径向米数。天空存未叠加屏幕云的天空，距离记为零。前向水面和共享体积路径读取快照，不跨帧复用，无需清除。透明诊断开启时不读写此图。
 
@@ -134,17 +148,19 @@ Iris 的 [shadowLightPosition](../IrisShaders/docs/src/content/docs/current/Refe
 - 水底与水下积分点查询同一张图。局部水深为水面高度减采样点高度，沿折射光线的水程为该深度除以折射方向的竖直分量。Beer–Lambert 消光使用水程，焦散投影和淡出使用同一水深。视线消光仍用相机射线的实际分段长度。WATER_SCATTERING 默认 0.045 m⁻¹。
 - 水深图只记录已提交的最上层水面，假设局部平坦。阳光斜穿岸边、上下重叠水体和阴影剔除会产生误差。越界或无有效样本时回退到可见水面高度，无界面时用眼睛高度作下界。
 - [水底折射焦散](../shaders/lib/water/caustics.glsl)由 WATER_CAUSTICS 控制。在世界空间滚动浅水和深水贴图，用红通道均值归一化，深度增加时淡出。硬件 PCSS 下 deferred2 改用浅水图两次，控制采样器数。关闭后仍保留消光。此路径不驱动水面几何或法线，未使用体素。
-- img_direct_share 为全分辨率 R8，4K 约 7.9 MiB。deferred2 每帧覆盖，天空为零，不使用历史。水下相机直接取得地表直射 RGB。水上相机通过这张图近似分离水底直射贡献，避免让纯环境光区域出现焦散。直射与间接光颜色不同时有色差。诊断模式跳过读写。
+- C20 为全分辨率 R8，4K 约 7.9 MiB。deferred2 每帧覆盖，天空为零，不使用历史。水下相机直接取得地表直射 RGB。水上相机通过这张图近似分离水底直射贡献，避免让纯环境光区域出现焦散。直射与间接光颜色不同时有色差。诊断模式跳过读写。
 
 ## 透明界面诊断
 
 在 [options.glsl](../shaders/options.glsl) 中设置 TRANSPARENCY_VIEW。0 恢复正常渲染。1 显示最后通过测试的界面。2 以 0.5 的透明度依次混合，越晚绘制的颜色占比越高。相同颜色的多层界面无法仅凭颜色还原顺序。此模式优先于 DEBUG_VIEW。
 
-deferred2 将 C3 清为黑色，水和透明手持物在原有绘制位置写入[诊断颜色](../shaders/lib/debug/transparency.glsl)。[final 四分屏](../shaders/lib/debug/depth_panels.glsl)直接读取 C3 和三张深度图，跳过曝光、历史和色调映射。深度按视空间轴向距离显示，近亮远暗，背景黑色。
+修复前的 26.3 抓帧 frame1494 中，事件 11802 已写完 C3，事件 11891 的玩家皮肤却仍写入 C0–C2。启用 separateEntityDraws 并为半透明实体、方块实体和手提供[前向入口](../shaders/program/gbuffers/translucent.glsl)。按贴图与顶点透明度混入 C3，覆盖处清除 TAA 深度。使用天空 SH、方块光和主光阴影的[漫射近似](../shaders/lib/lighting/forward_diffuse.glsl)，未加入镜面或接触阴影。不同 Iris 版本的实际排序仍需验证。
+
+诊断时 deferred2 将 C3 清为黑色，水、半透明实体和透明手持物在原有绘制位置写入[诊断颜色](../shaders/lib/debug/transparency.glsl)。[final 四分屏](../shaders/lib/debug/depth_panels.glsl)直接读取 C3 和三张深度图，跳过曝光、历史和色调映射。深度按视空间轴向距离显示，近亮远暗，背景黑色。
 
 | 左侧 | 右侧 |
 |---|---|
-| 蓝色为水，黄色为玻璃，红色为透明手持物，品红为其他透明地形。背面亮度为正面的 35% | depthtex0，包含写入深度的透明几何 |
+| 蓝色为水，黄色为玻璃，红色为透明手持物，品红为半透明实体与其他透明地形。背面亮度为正面的 35% | depthtex0，包含写入深度的透明几何 |
 | depthtex1，排除透明几何 | depthtex2，同时排除手持物 |
 
 建议对照池塘见底、水下仰视、多层玻璃和隔玻璃看水。移动手持物比较下方两图。翻过水面时观察蓝色是否变暗或消失。诊断记录几何覆盖，不采样贴图透明度。被剔除的背面无法显示，三张图也不能当作三个连续的水面交点。当前保留前向水面基线。
@@ -155,7 +171,7 @@ deferred2 将 C3 清为黑色，水和透明手持物在原有绘制位置写入
 | --- | --- | --- |
 | 天空介质 | [大气数据](atmosphere.md) | COMPA 的 mine、ARPC、SkyLab。大气地面反照率只留海洋，地形本身仍用材质颜色 |
 | 原版材质 | [material.glsl](../shaders/lib/lighting/material.glsl)、[vanilla.glsl](../shaders/lib/materials/vanilla.glsl) | RGBA8 保存带顶点色的 sRGB，读取时线性化。无材质属性时采用相对折射率 1.5、粗糙度 0.75 的介电近似 |
-| 局部照明 | [GBuffer](../shaders/program/gbuffers/common.glsl)、[阴影](../shaders/lib/lighting/shadow.glsl) | Lightmap 的 2.2 次幂、满级方块光 20 lux 仍是临时标定。Fake GI 仅在显式开启时参与 |
+| 局部照明 | [GBuffer](../shaders/program/gbuffers/common.glsl)、[阴影](../shaders/lib/lighting/shadow.glsl) | Lightmap 的 2.2 次幂、满级方块光 BLOCK_LIGHT_LUX 为经验标定。Fake GI 仅在显式开启时参与 |
 | 日盘和显示 | [sun_disc.glsl](../shaders/lib/atmosphere/sun_disc.glsl)、[曝光](../shaders/lib/post/exposure.glsl)、[最终显示](../shaders/program/post/final.glsl) | 太阳照度 130,000 lux。日盘按角半径和临边昏暗归一，显示乘 1/8。量化抖动只加在 SDR 输出 |
 
 ## 星点与曝光
@@ -168,14 +184,32 @@ CS [星点合成](../shaders/lib/stars/resolve.glsl)将亚像素光通量双线�
 
 [Bloom](../shaders/lib/post/bloom.glsl)在曝光后的线性空间计算。C5 至 C14 的 RGB 为模糊均值，A 为有效层数。每次上采样用 n/(n+1) 混入来自下一级的 n 层均值，单像素层的权重为零。避免了多层直接相加使半精度溢出的情况。模式 0 保留默认强度 0.03，均匀区域不随层数增亮。模式 1 使用阈值和软过渡，低于过渡区贡献为零，最后按层数恢复加法增益。
 
-SUN_FLARE_GAIN 默认为零。开启后 composite3 在整张日盘上分布 256 个等面积样本。[可见性](../shaders/lib/post/solar_visibility.glsl)将出屏和被深度遮挡的样本计为零，其他样本乘大气与可选云透射，再除以完整样本数。SSBO 0 为 16 字节，第一个 float 记录曝光，其余三个记录日盘平均 RGB 透射。setup1 清零透射，开启时每帧更新，固定曝光也有效。未写深度的透明物体不参与几何遮挡。
+composite2_a 将 C24 右半的 512×512 日盘坐标投到屏幕。[可见性](../shaders/lib/post/solar_visibility.glsl)将出屏和深度遮挡处的 RGB 置零，其余记录大气和可选云透射。A 记录完整圆盘区域，含被遮挡部分。未写深度的透明物不参与几何遮挡。composite23 请求 Iris 生成 mipmap，鬼影与 final 光晕读取第 9 级（2×1）右侧 RGB/A，得到以完整日盘为分母的平均透射。第 10 级会混入月面。SSBO 0 仅存曝光，保留 16 字节分配。
 
-[最终镜头效果](../shaders/lib/post/lens.glsl)根据太阳投影位置生成光晕和两个内部反射斑，仅由太阳驱动，轮廓与颜色为艺术近似。复用 final 全屏阶段，无独立几何精灵。暗角在线性空间应用，默认关闭。[色调映射](../shaders/lib/post/tonemap.glsl)保留 ACES 和 GT7，并提供模式 2。最大通道不超过 0.75 时保持线性，更亮时按相同比例压缩三个通道，最后统一编码 SDR 并抖动。
+[最终镜头效果](../shaders/lib/post/lens.glsl)根据太阳投影位置生成光晕和七个内部反射斑，仅由太阳驱动，轮廓与颜色为艺术近似。[composite23](../shaders/program/post/ghosts.glsl) 只让首个输入三角形生成七枚精灵，以 ONE ONE ZERO ONE 累加到每帧清黑的半分辨率 C23。final 将鬼影和连续光晕一起乘曝光后加入 HDR，不回送测光或 Bloom。暗角在线性空间应用，默认关闭。[色调映射](../shaders/lib/post/tonemap.glsl)保留 ACES 和 GT7，并提供模式 2。最大通道不超过 0.75 时保持线性，更亮时按相同比例压缩三个通道，最后统一编码 SDR 并抖动。
 
 ## 资源与检查
 
-默认分配 15 个颜色附件。0 至 2 为原版反照率、世界法线和 Lightmap，3 为 HDR，4 为曝光测量，5 至 14 为 Bloom。C15 留给可选的地形顶点光照，LabPBR 后续另行分配。重排槽位时应完整重建，不能混用旧入口。
+默认路径使用 24 个颜色附件。0 至 2 为原版反照率、世界法线和 Lightmap，3 为 HDR，4 为曝光测量，5 至 14 为 Bloom。C15 留给可选的地形顶点光照，LabPBR 后续另行分配。[C16 至 C22](passes.md) 依次为含云环境、云影、体积距离、回退天空、直射占比、Froxel、镜面天空。C23 为鬼影，C24 为日月图集。重排槽位时应完整重建，不能混用旧入口。
+
+本布局要求 Iris 1.10.5 或以上。[颜色附件](../IrisShaders/docs/src/content/docs/current/Reference/Buffers/colortex.mdx)有主副两份，默认逐帧清除。计算着色器通过 colorimgN 写入，各消费者通过 colortexN 读取，C16 至 C22 不用片元输出切换主副本。[自定义图像](../IrisShaders/docs/src/content/docs/current/Reference/Buffers/custom_images.mdx)最多 16 张，当前全部打开时使用 15 张。地形、GTAO、体积颜色和距离的历史各自保留两张不清除的图，显式按帧号交换。
 
 Froxel 图集宽高分别为屏幕的 0.154、0.83 倍。生产和采样共用整数分块，横向 3 列，纵向 16 层，每块留一圈边界。每轴 0.054 的调度比例覆盖单块宽高。有效积分范围从入气点到地面或出气点。切片规则见[大气说明](atmosphere.md)。尚无沿途可见性场，空气多重散射保持原值，地表天空光只用于局部照明。晴空下半球只含大气贡献，未加入附近地形反弹。
 
 日常使用 `python -B tools/check_pack.py --programs` 编译默认入口。完整模式 `python -B tools/check_pack.py` 可在临时目录检查生成入口、图形阶段链接、方块分类、雨滴图集、干燥与静水分支、时域开关和历史图像绑定、SSBO 布局、纹理读写和调度范围。该检查不启动游戏，不能判断驱动同步、画面和性能。
+
+### 半分辨率复用与采样
+
+C5（RT_HALF，RGBA16F）在同一帧内分三段使用。deferred 写 GTAO，deferred1_a 消费后即失效。composite_a 写体积积分，composite1 重建，composite2_a 最后读取透射率。composite4 才能覆盖整张图作为 Bloom 首层。严禁提前覆盖或把 C5 当作跨帧历史。C5、C16、C17、C24 跳过逐帧清除，读取有效区域前由相应计算程序完整写入。C23 精灵只覆盖局部，必须清黑。
+
+[噪声](../shaders/lib/utility/noise.glsl)集中提供交错梯度噪声、二维与三维值噪声和输出抖动取样。[采样序列](../shaders/lib/utility/sampling.glsl)集中提供 Halton、Hammersley、黄金角及时间序列。阴影使用像素中心，GTAO 使用半分辨率格点，体积使用整数像素位置。保留各自的采样坐标，避免引入共享可变随机状态。
+
+原版普通材质默认粗糙度 0.75、IOR 1.5，按正入射 Fresnel 计算 F0，默认 0.04。湿润变暗、平滑程度、积水粗糙度和最高方块光照度为可调经验值。分类表与 0.52 裁剪阈值保留原值。
+
+### DH 不透明地形
+
+依据 [Iris 的 DH 接口](../IrisShaders/docs/src/content/docs/current/Reference/Mod%20Support/distant_horizons.mdx)，[dh_terrain](../shaders/program/gbuffers/dh_terrain.glsl) 先写 C0–C2。使用 DH 的投影矩阵栅格化，在片元中取视空间位置的长度，C2.a 保存负千米数。原版几何随后覆盖同像素的 GBuffer。deferred2 优先使用有效的原版深度，仅在深度为 1 且 C2.a 为负时沿相机射线重建远景位置。两套投影共用相机方向和视场，近远裁剪面可以不同。C2 每帧仍需清零。
+
+[材质映射](../shaders/lib/materials/distant.glsl)按 DH 粗分类选择原版材质。金属统一近似为铁，发光体和熔岩取满级方块光。纹理接口不可用时沿用顶点色。远景使用逐像素照明，跳过地形 TAA、GTAO、C15 和积水。没有新增延迟阶段采样器或附件。
+
+地表按实际距离采样 Froxel，img_opaque.a 将距离以米传给云雾重建和日盘可见度检查。该半精度快照上限为 65 km，超出后体积遮挡距离会截断。地面云影仍限于相机附近 4 km 宽的区域。暂不启用 dh_shadow，未实现专用 DH 水面和地形曲率。静态变体以测试声明模拟 Iris 注入，运行时需确认 DH 接缝、远山挡云及纹理采样。

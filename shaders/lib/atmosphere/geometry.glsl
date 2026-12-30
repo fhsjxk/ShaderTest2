@@ -9,9 +9,9 @@ float horizonCos(float h) {
     return -sqrt(max(0.0,h*(2.0*PLANET_RADIUS_KM+h))) / (PLANET_RADIUS_KM+h);
 }
 // Distances in atmosphere kilometres from a camera at height h. Vacuum
-// before entry and the portion beyond the first ground hit contribute nothing.
+// before entry and the portion below the requested floor contribute nothing.
 // Use products of radius differences and conjugate roots near either sphere.
-vec2 airInterval(float h, float mu) {
+vec2 airInterval(float h, float mu, float floorKm) {
     float r = PLANET_RADIUS_KM + h;
     float b = r * mu;
     float top = (ATMOSPHERE_THICKNESS_KM - h) * (ATMOSPHERE_RADIUS_KM + r);
@@ -22,11 +22,23 @@ vec2 airInterval(float h, float mu) {
     if (end <= 0.0) return vec2(0);
     float start = clamp(-top / end,0.0,end);
 
-    float ground = h * (r + PLANET_RADIUS_KM);
+    float ground = (h-floorKm) * (r + PLANET_RADIUS_KM+floorKm);
     float groundDisc = b*b - ground;
     if (b < 0.0 && groundDisc > 0.0)
         end = min(end, ground / (sqrt(groundDisc) - b));
     return vec2(start, max(start,end));
+}
+
+// Scene rays can continue through sea level. Keep the cutoff at 5000
+// world metres below sea level even when the atmosphere is stylized.
+const float SCENE_FLOOR_KM = -5000.0 * ATM_KM_PER_BLOCK;
+
+float sceneAltitudeKm() {
+    return max((eyeAltitude-float(ATM_SEA_LEVEL))*ATM_KM_PER_BLOCK,SCENE_FLOOR_KM+0.001);
+}
+
+vec2 sceneAirInterval(float h, float mu) {
+    return airInterval(h,mu,SCENE_FLOOR_KM);
 }
 
 // Preserve sub-metre relative height instead of subtracting two planet radii.

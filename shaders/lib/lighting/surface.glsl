@@ -6,11 +6,11 @@
 #include "/lib/lighting/brdf.glsl"
 #include "/lib/lighting/sky_specular.glsl"
 #include "/lib/universal/buffers.glsl"
-#ifdef FAKE_GI
+#ifdef FAKE_GI_ENABLED
 #include "/lib/utility/color.glsl"
 #endif
 
-uniform sampler2D sampler_sky_specular;
+uniform sampler2D {{RT_SKY_SPECULAR}};
 uniform sampler2D sampler_env_brdf;
 
 // Decoded, world-space inputs. The caller supplies the visible beam and
@@ -40,7 +40,7 @@ vec3 shadeDirect(const SurfaceInputs s, float NoV, vec3 L, vec3 directIrradiance
 
     // 已完成：仅在显式启用低档近似时使用。
     /// 假gi只在较低预设下使用，高预设不用，所以需要宏包住
-    #ifdef FAKE_GI
+    #ifdef FAKE_GI_ENABLED
     /// 这些中文注释仅作开发的临时注释，最终构建不需要
     float gain = FAKE_GI_GAIN * (1.0-s.skyVisibility) * (1.0-NoL);
     vec3 tint = adjustSaturationFast(s.material.albedo,1.0+FAKE_GI_SATURATION*gain);
@@ -64,7 +64,7 @@ vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView) {
         /// 临时的值，后面使用球谐光或者ibl代替
         irradiance += s.skyVisibility * s.skyIrradiance;
         vec3 R = reflect(-s.V,s.N);
-        reflection += s.skyVisibility * filteredSky(sampler_sky_specular,skyView,
+        reflection += s.skyVisibility * filteredSky({{RT_SKY_SPECULAR}},skyView,
                                                      R,frameBlock.sunDirection.xyz,roughness,s.environmentLayer);
     }
 

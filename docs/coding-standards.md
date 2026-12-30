@@ -57,3 +57,27 @@
 3. 运行 `python -B build.py` 更新本机光影包。报告检查、构建、部署各自的结果和未验证项。默认不启动游戏或生成安装包。
 
 自动检查能识别目录、入口和引用关系。函数职责、物理假设、数据来源和性能取舍仍需人工审查。
+
+## 宏与设置分组
+
+- [options.glsl](../shaders/options.glsl) 使用大写领域前缀，整体开关用 TAA_ENABLED、GTAO_ENABLED，原型用 CLOUD_PROTOTYPE、WATER_WAVE_PROTOTYPE。细分功能采用领域加功能名，带单位的值标注 M、LUX 等后缀。
+- [settings.glsl](../shaders/settings.glsl) 集中推导 USE_ 开关。Iris 内建量保留原拼写，SHADER_、GBUFFER_ 与 BLOOM_SRC 等入口标记由生成器写入。库保护宏按目录和文件名组织，遇到选项重名时增加用途限定。
+- 在 [shaders.properties](../shaders/shaders.properties) 的对应 screen 分组中登记新公开选项。资源模板 RT_ 对应 colortex，IMG_ 对应自定义图像尺寸和调度。复用 C5 时使用 RT_HALF，新增读者必须核对 [Pass 表](passes.md) 中的覆盖时机。
+
+### 旧设置迁移
+
+旧配置文件中的以下键需要改名。未迁移的键会回到包内默认值。
+
+| 旧名 | 新名 |
+|---|---|
+| ENABLE_SPECTRAL | ATM_SPECTRAL |
+| MULTISCATTERING | ATM_MULTISCATTERING |
+| ENABLE_TAA | TAA_ENABLED |
+| ENABLE_GTAO | GTAO_ENABLED |
+| GAMMA | TONEMAP_GAMMA |
+| SKY_TEST_MODEL | ATM_TEST_MODEL |
+| SKY_HUE_1D | ATM_HUE_1D |
+| TEMP_VOLUMETRIC_CLOUDS | CLOUD_PROTOTYPE |
+| TEMP_WATER_WAVES | WATER_WAVE_PROTOTYPE |
+| GUARD_LEVEL | DEBUG_GUARD_LEVEL |
+| FAKE_GI | FAKE_GI_ENABLED |

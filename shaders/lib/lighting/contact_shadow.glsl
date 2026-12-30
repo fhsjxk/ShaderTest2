@@ -2,7 +2,7 @@
 #define LIGHTING_CONTACT_SHADOW
 #include "/lib/universal/screen.glsl"
 #include "/lib/universal/buffers.glsl"
-#ifdef ENABLE_TAA
+#ifdef TAA_ENABLED
 #include "/lib/materials/gbuffer.glsl"
 #include "/lib/materials/vanilla.glsl"
 #endif
@@ -20,14 +20,14 @@ float contactVisibility(vec3 position, vec3 normal, vec3 light, float jitter) {
         vec4 clip = gbufferProjection*vec4(point,1.0);
         if (clip.w <= 0.0 || any(greaterThanEqual(abs(clip.xyz),vec3(clip.w)))) break;
         vec2 uv = clip.xy/clip.w*0.5+0.5;
-        #ifdef ENABLE_TAA
+        #ifdef TAA_ENABLED
         uv -= frameBlock.temporal.xy;
         #endif
         ivec2 pixel = clamp(ivec2(uv*vec2(size)),ivec2(0),size-1);
         float z = texelFetch(depthtex0,pixel,0).r;
         if (z >= 1.0) continue;
         vec2 centre = (vec2(pixel)+0.5)/vec2(size);
-        #ifdef ENABLE_TAA
+        #ifdef TAA_ENABLED
         int id = decodeMaterialId(texelFetch({{RT_NORMAL}},pixel,0));
         if (usesTerrainHistory(id)) centre += frameBlock.temporal.xy;
         #endif

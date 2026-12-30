@@ -1,5 +1,5 @@
-#ifndef COLOR
-#define COLOR
+#ifndef UTILITY_COLOR
+#define UTILITY_COLOR
 
 // Rec.709 luma.
 float getBrightness(vec3 color)

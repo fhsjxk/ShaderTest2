@@ -1,5 +1,6 @@
 #ifndef WATER_WAVES_PROTOTYPE
 #define WATER_WAVES_PROTOTYPE
+#include "/lib/utility/sampling.glsl"
 #include "/lib/water/animation.glsl"
 
 // Temporary Gerstner normals only. Integer cycles per 64 m keep the
@@ -26,7 +27,7 @@ vec3 prototypeWaveNormal(vec3 position, vec3 normal) {
         float weight = 1.0-smoothstep(0.3*PI,PI,footprint);
         float omega = sqrt(9.81*frequency);
         float turns = round(omega*3600.0/(2.0*PI));
-        float phase = dot(k,p) - turns*(2.0*PI/3600.0)*frameTimeCounter + float(i)*2.39996;
+        float phase = dot(k,p) - turns*(2.0*PI/3600.0)*frameTimeCounter + float(i)*GOLDEN_ANGLE;
         float steepness = weight*mix(0.046,0.014,float(i)/15.0) * 0.5;
         slope += steepness*cos(phase)*direction;
         horizontal -= steepness*sin(phase)*outerProduct(direction,direction);

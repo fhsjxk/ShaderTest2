@@ -1,8 +1,8 @@
 # 从一个像素读懂 ShaderTest2
 
-[工程规范与代码归属](coding-standards.md)
+[渲染计划与设想追踪](rendering-tracker.md) · [工程规范与代码归属](coding-standards.md)
 
-[逐个查看 56 个 Pass 的输入、处理、输出和对应源码](passes.md)
+[逐个查看 64 个 Pass 的输入、处理、输出和对应源码](passes.md)
 
 这是一个面向 Minecraft 主世界的 Iris 光影包。先看一块被太阳照亮、刚淋过雨的草方块。它的最终颜色由三个问题决定。
 
@@ -25,7 +25,7 @@
   不透明几何 → GBuffer → 延迟光照 → 空气透视 ─┐
   天空颜色 + 星点 + 日月盘 ─────────────────────┴→ 透明绘制（水面与玻璃）
                                                   ↓
-  显示 ← 色调映射与 Bloom ← 测光与曝光 ← 体积合成 ← 地形 TAA 与半分辨率体积积分
+  显示 ← 色调映射与 Bloom ← 测光与曝光 ← 体积合成 ← TAA 与半分辨率体积积分
 ```
 
 这是数据依赖关系。Iris 按入口名安排实际绘制。下面按最常用的阅读顺序列出入口。
@@ -39,7 +39,8 @@
 | 远处为什么泛蓝 | [prepare4](../shaders/program/prepare/froxel_cs.glsl) 和 [空气透视采样](../shaders/lib/atmosphere/aerial.glsl) | 把视锥切成小体积单元，称为 Froxel。每条视线缓存 16 个距离上的累计单散射、多重散射和透射率 |
 | 云如何影响地面和天空 | [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) 和 [composite_a](../shaders/program/volume/integrate_cs.glsl) | 低频云供环境照明、反射和云影使用。屏幕云按当前视角单独积分 |
 | 水底为什么随深度变色 | [水界面](../shaders/lib/water/surface.glsl) 和[水体光学](../shaders/lib/water/optics.glsl) | 由不透明地表与水面的距离差估算水程。按生物群系染色分别衰减三个颜色通道，再与反射合成 |
-| 镜头移动怎么处理 | [composite](../shaders/program/post/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。手、实体和水没有独立速度 |
+| 墙角的天光从哪里来 | [GTAO 与天空漫射](pipeline.md#gtao-与天空漫射) | 屏幕深度决定局部可见度和 Bent Normal，后者决定天空球谐的取样方向 |
+| 镜头移动怎么处理 | [composite](../shaders/program/post/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。img_velocity 仅保存地形位移。实体、方块实体、手和水面不参与 |
 | 体积怎样合成 | [composite1](../shaders/program/volume/resolve_cs.glsl) | 雾、水下入散射和临时云共用半分辨率积分，单独重投影和上采样。云补偿风移，水下使用 512² 俯视水深图 |
 | 如何输出 | [后处理](../shaders/program/post) | composite2、3 测光和适应，composite4 至 22 生成 Bloom，final 负责显示 |
 
@@ -54,7 +55,7 @@
 - 调参数先看 [options.glsl](../shaders/options.glsl)。大气倍率只影响大气空间，世界仍是 1 方块 1 m。云覆盖和云密度是两个独立参数。
 - 找渲染步骤看 [program](../shaders/program)，找共享算法看 [lib](../shaders/lib)。[shaders.properties](../shaders/shaders.properties) 负责资源绑定与混合。
 - [build.py](../build.py) 复制源文件、替换必要的资源字面量、生成 Iris 入口并安装。构建出的 world0 是入口集合，改动应放在源码中。
-- [管线细节](pipeline.md) 记录当前行为。[重构计划](refactor-plan.md) 记录待做的事，包括透明层、水下、动态物体速度、正式云、DH 和 Voxy。[开发笔记](shader-notes.md) 保留原始想法。
+- [管线细节](pipeline.md) 记录当前行为。[重构计划](refactor-plan.md) 记录待做的事，包括透明层、水下、动态物体速度、正式云、DH 接缝和 Voxy。[开发笔记](shader-notes.md) 保留原始想法。
 
 ## 从入口找到实现
 

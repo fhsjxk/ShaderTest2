@@ -3,19 +3,19 @@
 #include "/lib/water/medium.glsl"
 #include "/lib/volume/interface.glsl"
 #include "/lib/water/reflection.glsl"
-#ifdef TEMP_WATER_WAVES
+#ifdef WATER_WAVE_PROTOTYPE
 #include "/lib/water/waves_prototype.glsl"
 #endif
 #include "/lib/atmosphere/aerial.glsl"
 
 uniform sampler2D sampler_opaque;
-uniform sampler2D sampler_direct_share;
-uniform sampler2D sampler_froxel;
+uniform sampler2D {{RT_DIRECT_SHARE}};
+uniform sampler2D {{RT_FROXEL}};
 uniform int isEyeInWater;
 
 AerialTransport waterAirPath(vec2 uv, vec3 ray, float metres) {
-    vec2 interval = airInterval(cameraAltitudeKm(),ray.y);
-    return sampleAerial(sampler_froxel,uv,interval,ray.y,metres*ATM_KM_PER_BLOCK);
+    vec2 interval = sceneAirInterval(sceneAltitudeKm(),ray.y);
+    return sampleAerial({{RT_FROXEL}},uv,interval,ray.y,metres*ATM_KM_PER_BLOCK);
 }
 
 // Remove the virtual air column between a submerged eye and the exit.
@@ -34,7 +34,7 @@ vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, o
     float distanceM = max(length(position),EPS);
     vec3 ray = position/distanceM;
     bool submerged = isEyeInWater == 1;
-    #ifdef TEMP_WATER_WAVES
+    #ifdef WATER_WAVE_PROTOTYPE
     normal = prototypeWaveNormal(position,normal);
     #endif
     float F = waterFresnel(saturate(abs(dot(normal,ray))),submerged);
@@ -60,7 +60,7 @@ vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, o
     bool finiteBottom = background.a > 0.0;
     float pathM = finiteBottom ? max(background.a-distanceM,0.0) : HALF_MAX;
     vec3 surface = finiteBottom ? background.rgb : vec3(0);
-    float share = texelFetch(sampler_direct_share,pixel,0).r;
+    float share = texelFetch({{RT_DIRECT_SHARE}},pixel,0).r;
     vec3 bottom = waterSegment(position,ray,pathM,position.y,absorption,surface,
                                surface*share);
     return applyAerialPerspective(waterAirPath(uv,ray,distanceM),mix(bottom,reflection,F));

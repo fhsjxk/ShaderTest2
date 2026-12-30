@@ -6,10 +6,10 @@
 #include "/lib/water/optics.glsl"
 #include "/lib/water/depth.glsl"
 #include "/lib/lighting/sky_sh.glsl"
-#ifdef TEMP_VOLUMETRIC_CLOUDS
+#ifdef CLOUD_PROTOTYPE
 #include "/lib/clouds/shadow.glsl"
 #endif
-uniform sampler2D sampler_froxel;
+uniform sampler2D {{RT_FROXEL}};
 
 // One comparison at a point in the medium. No surface slope or PCSS.
 float volumeVisibility(vec3 point) {
@@ -34,16 +34,16 @@ float volumeVisibility(vec3 point) {
 vec3 fogCorrection(vec2 uv, vec3 ray, float endM, float jitter) {
     #if VOLUME_FOG_STEPS > 0
     if (frameBlock.sunDirection.y <= 0.0 || endM <= 0.0) return vec3(0);
-    vec2 interval = airInterval(cameraAltitudeKm(), ray.y);
+    vec2 interval = sceneAirInterval(sceneAltitudeKm(), ray.y);
     float ds = min(endM, shadowDistance) / float(VOLUME_FOG_STEPS);
     vec3 previous = vec3(0);
     vec3 blocked = vec3(0);
     for (int i = 0; i < VOLUME_FOG_STEPS; ++i) {
         float edge = (float(i) + 1.0) * ds;
-        vec3 next = sampleAerial(sampler_froxel, uv, interval, ray.y, edge * ATM_KM_PER_BLOCK).single;
+        vec3 next = sampleAerial({{RT_FROXEL}}, uv, interval, ray.y, edge * ATM_KM_PER_BLOCK).single;
         vec3 point = ray * ((float(i) + jitter) * ds);
         float visible = volumeVisibility(point);
-        #ifdef TEMP_VOLUMETRIC_CLOUDS
+        #ifdef CLOUD_PROTOTYPE
         visible *= cloudShadow(point, frameBlock.sunDirection.xyz);
         #endif
         blocked += (1.0 - visible) * max(next - previous, vec3(0));
@@ -72,7 +72,7 @@ vec3 waterSource(vec3 start, vec3 ray, float lengthM, float surfaceY,
     float q = max(1.0 + g*g - 2.0*g*dot(ray,light), EPS);
     float phase = (1.0-g*g) / (4.0*PI*q*sqrt(q));
     vec3 beamRGB = frameBlock.directIrradiance.rgb * phase * (1.0-waterFresnel(saturate(L.y), false));
-    #ifdef TEMP_VOLUMETRIC_CLOUDS
+    #ifdef CLOUD_PROTOTYPE
     beamRGB *= cloudShadow(start,L);
     #endif
     vec3 ambient = skyDiffuseIrradiance(vec3(0,1,0)) * (0.5 * INV_PI);

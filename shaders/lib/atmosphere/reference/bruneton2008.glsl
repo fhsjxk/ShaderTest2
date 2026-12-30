@@ -4,7 +4,7 @@
 //
 // A reference implementation of the paper's atmospheric model (single scattering,
 // no LUTs) placed here so the pack's own model can be validated against it. The
-// pass calls it instead of skyRadiance() while SKY_TEST_MODEL is 1.
+// pass calls it instead of skyRadiance() while ATM_TEST_MODEL is 1.
 //
 // Everything is self-contained: the constants are the paper's own, not the pack's.
 // Visible differences from the production sky are therefore expected and are the

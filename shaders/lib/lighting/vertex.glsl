@@ -5,6 +5,10 @@
 // C15.rg contain RGB transmission factors (three 10-bit channels each).
 // Use sqrt(1-T) to preserve changes close to vacuum. C15.ba hold HDR SH
 // irradiance in binary16. Interpolation takes place before encoding.
+// The upper half of A is unused by SH. A cleared or missing attachment
+// must never decode as valid transmission or sky irradiance.
+const uint VERTEX_LIGHT_TAG = 0x56A10000u;
+
 uint encodeTransmission(vec3 t) {
     uvec3 q = uvec3(round(sqrt(1.0-saturate(t))*1023.0));
     return q.x | (q.y << 10) | (q.z << 20);
@@ -51,10 +55,10 @@ void evaluateVertexLighting(vec3 offsetM, vec3 normal) {
     vertexLighting.light = beamRGB / projectLight(vec4(1));
     #endif
     #ifdef VERTEX_VIEW_TRANSMISSION
-    float h = cameraAltitudeKm();
+    float h = sceneAltitudeKm();
     float d = length(offsetM);
     vec3 ray = offsetM / max(d,EPS);
-    vertexLighting.view = viewTransmission(h,ray,airInterval(h,ray.y),d*ATM_KM_PER_BLOCK);
+    vertexLighting.view = viewTransmission(h,ray,sceneAirInterval(h,ray.y),d*ATM_KM_PER_BLOCK);
     #endif
     #ifdef VERTEX_SKY_DIFFUSE
     vertexLighting.sky = skyDiffuseIrradiance(normal);
@@ -73,6 +77,7 @@ uvec4 packVertexLighting() {
     data.b = packHalf2x16(vertexLighting.sky.rg);
     data.a = packHalf2x16(vec2(vertexLighting.sky.b,0));
     #endif
+    data.a |= VERTEX_LIGHT_TAG;
     return data;
 }
 #endif

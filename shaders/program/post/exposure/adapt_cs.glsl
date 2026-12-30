@@ -3,7 +3,6 @@
 #include "/lib/prelude.glsl"
 #include "/lib/universal/buffers.glsl"
 #include "/lib/post/exposure.glsl"
-#include "/lib/post/solar_visibility.glsl"
 
 uniform sampler2D {{RT_LUM}};
 uniform float frameTime;
@@ -19,27 +18,10 @@ shared float blockSum[256];
 shared float blockWeight[256];
 
 const int REDUCE_GROUP = int(gl_WorkGroupSize.x);
-shared vec3 solarSamples[REDUCE_GROUP];
-
-void measureSun(int tid) {
-    solarSamples[tid] = sampleSolarDisc(tid, REDUCE_GROUP);
-    barrier();
-    for (int stride = REDUCE_GROUP / 2; stride > 0; stride >>= 1) {
-        if (tid < stride) solarSamples[tid] += solarSamples[tid + stride];
-        barrier();
-    }
-    if (tid == 0) {
-        vec3 visible = solarSamples[0] / float(REDUCE_GROUP);
-        exposureBlock.flareR = visible.r;
-        exposureBlock.flareG = visible.g;
-        exposureBlock.flareB = visible.b;
-    }
-}
 
 void main()
 {
     int tid = int(gl_LocalInvocationID.x);
-    if (SUN_FLARE_GAIN > 0.0) measureSun(tid);
     if (EXPOSURE_ADAPT_STRENGTH == 0.0) {
         if (tid == 0) exposureBlock.exposure = exp2(EXPOSURE_EV);
         return;

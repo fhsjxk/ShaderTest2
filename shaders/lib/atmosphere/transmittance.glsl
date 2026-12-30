@@ -7,6 +7,7 @@ const ivec2 TRANS_SIZE = ivec2({{IMG_TRANSMIT_LUT_SIZE_X}}, {{IMG_TRANSMIT_LUT_S
 vec4 beam(sampler2D lut, float h, float mu) {
     h = max(h,0.0);
     float cut = horizonCos(h);
+    // The LUT starts at the horizon. Reject blocked rays before fetching it.
     if (mu < cut) return vec4(0.0);
     if (h > ATMOSPHERE_THICKNESS_KM) {
         float r = PLANET_RADIUS_KM+h;

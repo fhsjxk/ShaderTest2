@@ -15,7 +15,7 @@ void main() {
     const int SAMPLES = 512;
     vec2 ab = vec2(0);
     for (int i=0; i<SAMPLES; ++i) {
-        vec3 H = sampleGGXHalf(ggxSequence(i,SAMPLES),alpha2);
+        vec3 H = sampleGGXHalf(hammersley2D(i,SAMPLES),alpha2);
         float VoH = dot(V,H);
         float NoL = 2.0*VoH*H.z - NoV;
         if (NoL <= 0.0) continue;

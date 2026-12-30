@@ -75,7 +75,7 @@ out float heightScore;
 #endif
 
 void main() {
-    gl_Position = ftransform();
+    gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
     interfaceId = int(mc_Entity.x);
     tint = gl_Color.rgb;
     textureUV = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;

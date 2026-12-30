@@ -9,6 +9,16 @@
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "justMyCode": true
+        },
+        {
+            "name": "Update COMPA And Build ShaderPack",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/tools/update_mine.py",
+            "args": "--build",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "justMyCode": true
         }
     ]
 }

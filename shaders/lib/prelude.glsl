@@ -7,7 +7,7 @@
 //   options.glsl    user-facing switches and tunables
 //   units.glsl      NITS_PER_UNIT and the unit conversions
 //   math.glsl       PI / INV_PI / INV_4PI / EPS / saturate
-//   guards.glsl     write-side half-float / NaN guards, graded by GUARD_LEVEL
+//   guards.glsl     write-side half-float / NaN guards, graded by DEBUG_GUARD_LEVEL
 //   rt_formats.glsl generated colortex format declarations
 #include "/options.glsl"
 #include "/settings.glsl"

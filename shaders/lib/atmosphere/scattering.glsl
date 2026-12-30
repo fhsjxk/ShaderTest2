@@ -17,7 +17,7 @@ vec2 transferUV(float mu,float heightKm) {
 }
 
 vec4 diffuseSource(AirSample m,float mu,float h) {
-#ifdef MULTISCATTERING
+#ifdef ATM_MULTISCATTERING
     vec2 uv = transferUV(mu,h);
     vec4 source = textureLod(sampler_multiscat,uv,0.0)*(m.ray+m.aerosol);
     #if ATM_MS_MODE == 0
@@ -44,7 +44,7 @@ void integrateAir(sampler2D lut, vec3 sun, vec2 phase, vec3 p, float ds,
 
 vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude) {
     vec3 p = vec3(0,PLANET_RADIUS_KM+altitude,0);
-    vec2 limits = airInterval(altitude,v.y);
+    vec2 limits = airInterval(altitude,v.y,0.0);
     if (limits.y <= limits.x) return vec3(0);
     vec2 phase = phasePair(v,sun);
     vec4 T = vec4(1), direct = vec4(0), diffuse = vec4(0);

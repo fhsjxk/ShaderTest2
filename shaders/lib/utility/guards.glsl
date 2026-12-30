@@ -19,8 +19,8 @@
 #ifndef UTILITY_GUARDS
 #define UTILITY_GUARDS
 
-#ifndef GUARD_LEVEL
-#define GUARD_LEVEL 1
+#ifndef DEBUG_GUARD_LEVEL
+#define DEBUG_GUARD_LEVEL 1
 #endif
 
 // Keep a margin below 65504 so a following arithmetic step cannot round up to
@@ -29,18 +29,18 @@ const float HALF_MAX = 65000.0;
 
 float guardHalf(float x)
 {
-#if GUARD_LEVEL >= 2
+#if DEBUG_GUARD_LEVEL >= 2
     if (x != x)
     {
         x = 0.0;
     }
-#elif GUARD_LEVEL >= 1
+#elif DEBUG_GUARD_LEVEL >= 1
     if (x != x)
     {
         return x;
     }
 #endif
-#if GUARD_LEVEL >= 1
+#if DEBUG_GUARD_LEVEL >= 1
     x = clamp(x, 0.0, HALF_MAX);
 #endif
     return x;
@@ -48,18 +48,18 @@ float guardHalf(float x)
 
 vec3 guardHalf(vec3 x)
 {
-#if GUARD_LEVEL >= 2
+#if DEBUG_GUARD_LEVEL >= 2
     if (any(notEqual(x, x)))
     {
         x = vec3(0.0);
     }
-#elif GUARD_LEVEL >= 1
+#elif DEBUG_GUARD_LEVEL >= 1
     if (any(notEqual(x, x)))
     {
         return x;
     }
 #endif
-#if GUARD_LEVEL >= 1
+#if DEBUG_GUARD_LEVEL >= 1
     x = clamp(x, 0.0, HALF_MAX);
 #endif
     return x;

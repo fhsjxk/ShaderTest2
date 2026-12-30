@@ -10,7 +10,17 @@ vec3 aces(vec3 x)
     const float c = 2.43;
     const float d = 0.59;
     const float e = 0.14;
-    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+vec3 mine(vec3 x)
+{
+    const float a = 2.6;
+    const float b = 0.7;
+    const float c = 2.6;
+    const float d = 0.7;
+    const float e = 1.2;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
 }
 
 // GT7 (Gran Turismo 7): a rational shoulder that only starts compressing at 0.76,
@@ -53,13 +63,15 @@ vec3 neutralShoulder(vec3 c) {
 
 vec3 encodeSDR(vec3 hdr) {
     vec3 c = max(hdr, vec3(0.0));
-    #if TONEMAP_OPERATOR == 2
+    #if TONEMAP_OPERATOR == 3
     vec3 mapped = neutralShoulder(c);
+    #elif TONEMAP_OPERATOR == 2
+    vec3 mapped = gt7(c);
     #elif TONEMAP_OPERATOR == 1
-    vec3 mapped = gt7(c * 1.5);
+    vec3 mapped = mine(c);
     #else
     vec3 mapped = aces(c);
     #endif
-    return pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / GAMMA));
+    return pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / TONEMAP_GAMMA));
 }
 #endif

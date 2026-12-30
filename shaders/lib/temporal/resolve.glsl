@@ -2,18 +2,6 @@
 #define TEMPORAL_RESOLVE
 #include "/lib/temporal/history.glsl"
 
-// The jittered sample represents the output pixel's centre. Reconstruct a
-// centre ray at its linear depth to get motion without the sampling offsets.
-// A stationary camera therefore has zero velocity throughout the jitter cycle.
-vec3 reprojectTerrain(vec2 uv, float depth) {
-    vec3 ray = (gbufferProjectionInverse * vec4(uv*2.0-1.0,0.0,1.0)).xyz;
-    vec3 current = ray * (depth / max(-ray.z,EPS));
-    vec4 previous = frameBlock.previousViewFromView * vec4(current,1.0);
-    vec4 clip = gbufferPreviousProjection * previous;
-    if (clip.w <= 0.0 || abs(clip.z) >= clip.w) return vec3(0);
-    return vec3(0.5 * (clip.xy / clip.w) + 0.5, -previous.z);
-}
-
 // Reject disoccluded pixels before filtering. A single interpolated depth
 // could turn a foreground and background pair into a false match.
 vec4 gatherHistory(vec3 previous, ivec2 size) {
@@ -72,12 +60,13 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size) {
     return mid + delta / max(1.0,max(ratio.x,max(ratio.y,ratio.z)));
 }
 
-vec3 resolveTerrain(ivec2 pixel, ivec2 size, vec4 current) {
+vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity) {
+    velocity = vec2(HALF_MAX);
     if (current.a <= 0.0 || frameBlock.temporal.z < 0.5) return current.rgb;
     vec2 uv = (vec2(pixel)+0.5)/vec2(size);
     vec3 previous = reprojectTerrain(uv,current.a);
-    if (previous.z <= 0.0 || any(lessThan(previous.xy,vec2(0)))
-                          || any(greaterThanEqual(previous.xy,vec2(1)))) return current.rgb;
+    if (!validTerrainProjection(previous)) return current.rgb;
+    velocity = (previous.xy-uv)*vec2(size);
     vec4 history = gatherHistory(previous,size);
     if (history.a < 0.25) return current.rgb;
 
@@ -85,7 +74,7 @@ vec3 resolveTerrain(ivec2 pixel, ivec2 size, vec4 current) {
     vec3 old = toYCoCg(history.rgb);
     vec3 clipped = clipHistory(old,centre,pixel,size);
     float change = abs(old.x-centre.x) / max(old.x+centre.x,EPS);
-    float speed = length((previous.xy-uv)*vec2(size));
+    float speed = length(velocity);
     float feedback = TAA_HISTORY_WEIGHT * history.a;
     feedback *= 1.0 - 0.8*smoothstep(0.2,0.85,change);
     feedback *= 1.0 - 0.5*smoothstep(1.0,24.0,speed);

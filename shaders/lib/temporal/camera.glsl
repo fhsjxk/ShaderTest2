@@ -13,18 +13,9 @@ uniform vec3 cameraPositionFract;
 uniform ivec3 previousCameraPositionInt;
 uniform vec3 previousCameraPositionFract;
 uniform mat4 gbufferPreviousModelView;
-uniform mat4 gbufferProjection;
 uniform mat4 gbufferPreviousProjection;
 
-// Eight stratified positions. Both axes average exactly zero over the cycle.
-// The offset describes where a pixel samples the scene, in screen UV.
-vec2 temporalOffset(int frame, vec2 size) {
-    const vec2 pattern[8] = vec2[8](
-        vec2( 1,-3), vec2(-1, 3), vec2( 5, 1), vec2(-3,-5),
-        vec2(-5, 5), vec2(-7,-1), vec2( 3, 7), vec2( 7,-7));
-    return pattern[frame & 7] / (16.0 * size);
-}
-
+#include "/lib/utility/sampling.glsl"
 // Called once by prepare5, before replacing the previous light direction.
 void prepareTemporalCamera(mat4 inverseView, vec3 sun) {
     ivec2 size = ivec2(viewWidth,viewHeight);
@@ -49,6 +40,6 @@ void prepareTemporalCamera(mat4 inverseView, vec3 sun) {
 
     frameBlock.previousViewFromView = previousView;
     frameBlock.historyState = ivec4(-1,size,mode);
-    frameBlock.temporal = vec4(temporalOffset(frameCounter,vec2(size)),float(valid),rainStrength);
+    frameBlock.temporal = vec4(haltonJitterUV(frameCounter,vec2(size)),float(valid),rainStrength);
 }
 #endif

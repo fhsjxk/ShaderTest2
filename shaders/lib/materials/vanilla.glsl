@@ -7,9 +7,9 @@
 // 已完成：移除固定天空照度。
 /// 临时
 
-// Unclassified vanilla surfaces use a dielectric with relative IOR 1.5.
-const float VANILLA_ROUGHNESS = 0.75; /// 临时
-const float VANILLA_IOR = 1.5;
+// Unclassified vanilla surfaces use the configured dielectric IOR (air = 1).
+const float VANILLA_ROUGHNESS = MATERIAL_ROUGHNESS; /// 临时
+const float VANILLA_IOR = MATERIAL_IOR;
 const float VANILLA_R0 = (VANILLA_IOR-1.0)/(VANILLA_IOR+1.0);
 const vec3 VANILLA_F0 = vec3(VANILLA_R0*VANILLA_R0); /// 临时
 // 已完成：介电材质的掠射菲涅耳极限统一为 1。
@@ -33,10 +33,9 @@ const int MAT_WATER = 12;
 const int MAT_GLASS = 13;
 const int MAT_OTHER = 255;
 
-// Only static terrain has a reliable motion model in the first TAA pass.
-// Keep projection, depth reconstruction and history eligibility identical.
+// Only terrain can reuse the camera transform without an object correction.
 bool usesTerrainHistory(int id) {
-    return id != MAT_OTHER && id != MAT_FOLIAGE;
+    return id <= MAT_FROZEN && id != MAT_FOLIAGE;
 }
 
 int terrainMaterial(int blockId, vec3 geometricNormal) {

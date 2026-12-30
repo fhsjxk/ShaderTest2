@@ -30,14 +30,29 @@ RT_LIST = [
 ]
 for level in range(1, BLOOM_LEVELS + 1):
     scale = f"{0.5 ** level:.24f}".rstrip("0")
-    RT_LIST.append(RT(f"RT_BLOOM{level}", size=f"{scale} {scale}"))
+    RT_LIST.append(RT("RT_HALF" if level == 1 else f"RT_BLOOM{level}", size=f"{scale} {scale}"))
+
+
+# C15 stays conditional in rt_formats.glsl. C16+ require Iris 1.10.5.
+RT_LIST.extend([
+    None,  # Optional vertex lighting
+    RT("RT_CLOUD_ENV", size="136 240"),
+    RT("RT_CLOUD_SHADOW", "R16F", "192 192"),
+    RT("RT_VOLUME_GUIDE", "RG16F", "0.5 0.5"),
+    RT("RT_SKY", size="0.25 0.25"),
+    RT("RT_DIRECT_SHARE", "R8"),
+    RT("RT_FROXEL", size="0.154 0.83"),
+    RT("RT_SKY_SPECULAR", size="72 480"),
+    RT("RT_GHOSTS", size="0.5 0.5"),
+    RT("RT_CELESTIAL", size="1024 512"),
+])
 
 
 GBUFFER_VARIANTS = [
     "basic", "line", "textured", "textured_lit", "skytextured",
     "clouds", "terrain", "damagedblock", "block", "beaconbeam",
     "entities", "armor_glint", "spidereyes", "hand",
-    "weather", "water", "hand_water",
+    "weather", "water", "hand_water", "entities_translucent", "block_translucent",
 ]
 
 COMPUTE = {
@@ -52,12 +67,16 @@ COMPUTE = {
     "prepare6": "prepare/star_clear",
     "prepare7": "prepare/star_project",
     "prepare8": "prepare/sky_specular",
+    "prepare9": "prepare/moon",
+    "deferred": "deferred/gtao",
     "deferred1": "deferred/sky",
+    "deferred1_a": "deferred/gtao_resolve",
     "deferred2": "deferred/lighting",
     "composite": "post/taa",
     "composite_a": "volume/integrate",
     "composite1": "volume/resolve",
     "composite2": "post/exposure/measure",
+    "composite2_a": "post/solar_mask",
     "composite3": "post/exposure/adapt",
 }
 
@@ -68,6 +87,8 @@ def resource_values(properties):
     values = {}
     formats, sizes = [], []
     for i, rt in enumerate(RT_LIST):
+        if rt is None:
+            continue
         key = rt.name
         values[key] = f"colortex{i}"
         values[key + "_IMG"] = f"colorimg{i}"
@@ -117,7 +138,7 @@ def copy_sources(out, values):
 def generate_entries(out, values):
     world = out / "world0"
     world.mkdir()
-    extensions = {"frag": "fsh", "vert": "vsh", "comp": "csh"}
+    extensions = {"frag": "fsh", "vert": "vsh", "comp": "csh", "geom": "gsh"}
 
     def emit(slot, source, stages, *defines):
         if not (out / "program" / source).is_file():
@@ -131,15 +152,18 @@ def generate_entries(out, values):
     graphics = ("frag", "vert")
     for variant in GBUFFER_VARIANTS:
         source = f"gbuffers/{variant}.glsl"
+        if variant in ("hand_water", "entities_translucent", "block_translucent"):
+            source = "gbuffers/translucent.glsl"
         if not (out / "program" / source).is_file():
             source = "gbuffers/common.glsl"
         emit(f"gbuffers_{variant}", source, graphics, "GBUFFER_" + variant.upper())
+    emit("dh_terrain", "gbuffers/dh_terrain.glsl", graphics)
     emit("shadow", "shadow/shadow.glsl", graphics)
     for slot, source in COMPUTE.items():
         emit(slot, source + "_cs.glsl", ("comp",))
 
     # Level zero is HDR. Downsample to the last level, then accumulate back to 1.
-    chain = ["RT_HDR"] + [f"RT_BLOOM{i}" for i in range(1, BLOOM_LEVELS + 1)]
+    chain = ["RT_HDR", "RT_HALF"] + [f"RT_BLOOM{i}" for i in range(2, BLOOM_LEVELS + 1)]
     slot = 4
     for direction, levels in (("down", range(BLOOM_LEVELS)),
                               ("up", range(BLOOM_LEVELS - 1, 0, -1))):
@@ -151,6 +175,7 @@ def generate_entries(out, values):
                  f"BLOOM_SCALE {values[chain[dst] + '_SIZE_X']}",
                  f"BLOOM_LEVEL {level}")
             slot += 1
+    emit(f"composite{slot}", "post/ghosts.glsl", ("vert", "geom", "frag"))
     emit("final", "post/final.glsl", graphics)
 
 

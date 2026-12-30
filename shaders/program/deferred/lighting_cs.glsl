@@ -4,7 +4,7 @@
 #include "/lib/deferred/opaque.glsl"
 
 layout(rgba16f) uniform writeonly image2D img_opaque;
-layout(r8) uniform writeonly image2D img_direct_share;
+layout(r8) uniform writeonly image2D {{RT_DIRECT_SHARE_IMG}};
 layout({{RT_HDR_FORMAT}}) uniform writeonly image2D {{RT_HDR_IMG}};
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 const vec2 workGroupsRender = vec2(1.0, 1.0);
@@ -25,22 +25,29 @@ void main()
     vec2 uv = (vec2(pixelCoordinate) + 0.5) / vec2(viewWidth, viewHeight);
     float depth = texelFetch(depthtex0, pixelCoordinate, 0).r;
     vec2 clipXY = uv * 2.0 - 1.0;
+    vec4 lightmap = vec4(0);
+    #ifdef DISTANT_HORIZONS
+    lightmap = imageLoad({{RT_LIGHTMAP_IMG}},pixelCoordinate);
+    #else
+    if (depth < 1.0) lightmap = imageLoad({{RT_LIGHTMAP_IMG}},pixelCoordinate);
+    #endif
+    bool sky = depth == 1.0 && lightmap.a >= 0.0;
 
     vec3 outColor;
     vec4 opaque;
     float directShare = 0.0;
     float historyDepth = 0.0;
-    if (depth == 1.0) {
+    if (sky) {
         vec3 viewRay = mat3(gbufferModelViewInverse)
                      * (gbufferProjectionInverse * vec4(clipXY,1.0,1.0)).xyz;
         outColor = shadeSky(pixelCoordinate,uv,normalize(viewRay));
     } else {
-        outColor = shadeOpaquePixel(pixelCoordinate,uv,depth,historyDepth,opaque,directShare);
+        outColor = shadeOpaquePixel(pixelCoordinate,uv,depth,lightmap,historyDepth,opaque,directShare);
     }
     // Zero distance identifies sky. Keep the resolved sky for exit rays.
-    if (depth == 1.0) opaque = vec4(guardHalf(outColor),0.0);
+    if (sky) opaque = vec4(guardHalf(outColor),0.0);
     imageStore(img_opaque,pixelCoordinate,opaque);
-    imageStore(img_direct_share,pixelCoordinate,vec4(directShare));
+    imageStore({{RT_DIRECT_SHARE_IMG}},pixelCoordinate,vec4(directShare));
     imageStore({{RT_HDR_IMG}},pixelCoordinate,vec4(guardHalf(outColor),historyDepth));
 }
 #endif
@@ -50,7 +57,7 @@ void main()
 // 已完成：星表投影和分块累加均采用计算着色器。
 /// 星星渲染实际早已实现，下一步迭代到对话中的优化方法渲染
 
-// 已完成：相机与静态地形的原生 TAA，动态对象速度后续补充。
+// 已完成：静态地形的相机重投影与 TAA。
 /// TODO: TAA，此处只是记录，不代表在这个pass中
 // 已完成：只在无雪草方块顶面使用逆反射。
 /// TODO: 草地（不是草本身，是草方块的草即草方块顶面）会有高光的backscatter，后期需要实现
@@ -60,6 +67,7 @@ void main()
 // 已完成：积水表面按降雨强度播放雨滴法线序列。
 /// TODO: 下雨的积水动画，法线贴图在资源中
 /// TODO: shaders\textures\projects有各种设想
+// 已完成，半分辨率 GTAO 与时域 Bent Normal 驱动天空漫射。
 /// TODO: GTAO
 /// TODO: 这些TODO不一定是对于这个文件的
 /// TODO: 没有且不会有正经的光线追踪，但是会作为各类光线追踪模组的shaderpack发布

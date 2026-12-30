@@ -96,7 +96,7 @@ void main()
 
 #ifdef GBUFFER_TERRAIN
 #include "/lib/materials/vanilla.glsl"
-#ifdef ENABLE_TAA
+#ifdef TAA_ENABLED
 #include "/lib/universal/buffers.glsl"
 #endif
 #ifdef USE_VERTEX_LIGHT_BUFFER
@@ -126,7 +126,7 @@ void main()
     return;
     #endif
 
-    gl_Position = ftransform();
+    gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
 
     textureUV = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
     vertexTint = gl_Color.rgb;
@@ -141,7 +141,7 @@ void main()
     #ifdef VERTEX_ENV_HEIGHT
     heightScore = environmentHeightScore(offsetM.y);
     #endif
-    #ifdef ENABLE_TAA
+    #ifdef TAA_ENABLED
     if (usesTerrainHistory(materialId))
         gl_Position.xy -= 2.0 * frameBlock.temporal.xy * gl_Position.w;
     #endif

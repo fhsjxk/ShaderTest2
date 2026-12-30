@@ -10,8 +10,15 @@
 #if TRANSPARENCY_VIEW > 0
 #include "/lib/debug/depth_panels.glsl"
 #endif
-uniform sampler2D {{RT_BLOOM1}};
+#ifdef TAA_ENABLED
+#ifdef TAA_MOTION_VIEW
+#include "/lib/debug/taa_motion.glsl"
+#endif
+#endif
+uniform sampler2D {{RT_HALF}};
+#include "/lib/utility/noise.glsl"
 uniform sampler2D noisetex;
+uniform sampler2D {{RT_GHOSTS}};
 
 #ifdef DEBUG_VIEW
 uniform sampler2D {{RT_ALBEDO}};
@@ -30,17 +37,23 @@ void main()
     #endif
     ivec2 pixelCoordinate = ivec2(gl_FragCoord.xy);
 
+    #if defined(TAA_ENABLED) && defined(TAA_MOTION_VIEW)
+    color = vec4(taaMotionView(pixelCoordinate),1.0);
+    return;
+    #endif
+
     vec3 exposed = sceneTexel(pixelCoordinate) * exposureBlock.exposure;
-    vec4 bloom = texture({{RT_BLOOM1}}, texcoord);
+    vec4 bloom = texture({{RT_HALF}}, texcoord);
     vec3 hdr = combineBloom(exposed, bloom);
     if (SUN_FLARE_GAIN > 0.0) {
         vec2 size = vec2(sceneSize());
-        hdr += solarFlare(texcoord, size.x / size.y) * exposureBlock.exposure;
+        vec3 ghosts = textureLod({{RT_GHOSTS}},texcoord,0.0).rgb;
+        hdr += (solarHalo(texcoord,size.x/size.y)+ghosts)*exposureBlock.exposure;
     }
     color.rgb = encodeSDR(hdr * lensTransmission(texcoord));
 
     // Dither once at the 8-bit SDR output boundary, after exposure and gamma.
-    float noise = texelFetch(noisetex, pixelCoordinate % textureSize(noisetex,0), 0).r;
+    float noise = noiseTexel(noisetex,pixelCoordinate);
     color.rgb = clamp(color.rgb + (noise - 0.5)/255.0, 0.0, 1.0);
 
     #ifdef DEBUG_VIEW
@@ -80,7 +93,7 @@ out vec2 texcoord;
 
 void main()
 {
-    gl_Position = ftransform();
+    gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
     texcoord = (gl_TextureMatrix[0] * gl_MultiTexCoord0).xy;
 }
 #endif

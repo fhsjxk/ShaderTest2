@@ -4,6 +4,16 @@
 // Iris built-in constants. Values that must agree with the pack layout live in
 // build.py (RT_LIST) and shaders.properties (custom images).
 
+#if defined(VERTEX_LIGHT_TRANSMISSION) || defined(VERTEX_VIEW_TRANSMISSION) || defined(VERTEX_SKY_DIFFUSE)
+#define USE_VERTEX_LIGHT_BUFFER
+#endif
+
+#ifdef GTAO_ENABLED
+#ifdef TAA_ENABLED
+#define USE_GTAO
+#endif
+#endif
+
 const float sunPathRotation = -30.0;
 
 const int shadowMapResolution = 2048; // [1024 2048 4096 8192]

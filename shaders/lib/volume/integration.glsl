@@ -1,7 +1,7 @@
 #ifndef VOLUME_INTEGRATION
 #define VOLUME_INTEGRATION
 #include "/lib/volume/lighting.glsl"
-#ifdef TEMP_VOLUMETRIC_CLOUDS
+#ifdef CLOUD_PROTOTYPE
 #include "/lib/clouds/prototype.glsl"
 #endif
 
@@ -26,15 +26,15 @@ vec4 integrateVolume(ivec2 pixel, vec2 uv, float jitter, out vec2 guide) {
         vec3 source = waterSource(ray*startM, ray, waterM, hasWater ? ray.y*endM : 0.0,
                                   water.rgb, jitter, centreM);
         if (!submerged) {
-            vec2 interval = airInterval(cameraAltitudeKm(),ray.y);
-            source *= water.a * sampleAerial(sampler_froxel,uv,interval,ray.y,endM*ATM_KM_PER_BLOCK).transmission;
+            vec2 interval = sceneAirInterval(sceneAltitudeKm(),ray.y);
+            source *= water.a * sampleAerial({{RT_FROXEL}},uv,interval,ray.y,endM*ATM_KM_PER_BLOCK).transmission;
         }
         value.rgb = source;
         anchorM = startM + centreM;
     }
 
     float fogEnd = endM;
-    #ifdef TEMP_VOLUMETRIC_CLOUDS
+    #ifdef CLOUD_PROTOTYPE
     // An underwater sky ray sees clouds through the transmitted part only.
     if (!submerged || (hasWater && opaque.a == 0.0 && water.a > 0.0)) {
         float h = max(0.001,(eyeAltitude-float(ATM_SEA_LEVEL))*0.001);
@@ -42,8 +42,8 @@ vec4 integrateVolume(ivec2 pixel, vec2 uv, float jitter, out vec2 guide) {
         CloudLayer cloud = marchCloud(ray,h,limit,CLOUD_STEPS,jitter,true);
         float opacity = 1.0-cloud.transmittance;
         if (opacity > EPS) {
-            vec2 interval = airInterval(cameraAltitudeKm(),ray.y);
-            AerialTransport air = sampleAerial(sampler_froxel,uv,interval,ray.y,cloud.distanceKm*ATM_SCALE);
+            vec2 interval = sceneAirInterval(sceneAltitudeKm(),ray.y);
+            AerialTransport air = sampleAerial({{RT_FROXEL}},uv,interval,ray.y,cloud.distanceKm*ATM_SCALE);
             vec3 sky = opacity*(air.single+air.multiple)+air.transmission*cloud.radiance;
             if (submerged) {
                 value.rgb += water.a * waterTransmission(waterAbsorption(water.rgb),endM)

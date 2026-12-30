@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build
 
-STAGES = dict(vsh='vert', fsh='frag', csh='comp')
+STAGES = dict(vsh='vert', fsh='frag', csh='comp', gsh='geom')
 
 
 def check_shader_structure(root):
@@ -68,19 +68,23 @@ def validate(job):
 def check_lighting(reflection, props):
     # Compare both linked interfaces to the allocator, including array stride.
     size = int(re.search(r'^bufferObject\.1\s*=\s*(\d+)',props,re.M)[1])
-    assert size == (3+9+4+2)*16
+    assert size == (3+9+4+2+2)*16
     for label, info in reflection.items():
         if label.startswith(('prepare5.csh','deferred2.csh')):
             assert re.search(rf'^FrameBlock: .*size {size}, .*binding 1,',info,re.M), label
             assert re.search(r'^FrameBlock\.skySH: offset 48, .*size 9, .*arrayStride 16,',info,re.M), label
+    for slot, producer, consumer in (
+        (16,'prepare4_a','prepare5'), (16,'prepare4_a','prepare8'),
+        (17,'prepare4_a','deferred2'), (5,'composite4','composite5'),
+        (5,'composite_a','composite1'), (18,'composite_a','composite1'),
+        (19,'deferred1','deferred2'), (21,'prepare4','deferred2'),
+        (22,'prepare8','deferred2'),
+    ):
+        assert f'colorimg{slot}:' in reflection[producer+'.csh']
+        assert f'colortex{slot}:' in reflection[consumer+'.csh']
     # Check that the outputs are live and the matching sampler is bound downstream.
     for name, producer, consumers in (
         ('skyview','prepare3',('prepare4_a','composite_a','deferred2')),
-        ('cloud_env','prepare4_a',('prepare5','prepare8')),
-        ('cloud_shadow','prepare4_a',('deferred2',)),
-        ('volume','composite_a',('composite1',)),
-        ('volume_guide','composite_a',('composite1',)),
-        ('sky_specular','prepare8',('deferred2',)),
         ('env_brdf','setup2',('deferred2',)),
     ):
         assert re.search(rf'^image\.img_{name}\s*=\s*sampler_{name} ',props,re.M)
@@ -93,31 +97,41 @@ def check_clouds(reflection,props):
     for name in ('prepare4_a.csh','prepare5.csh','prepare8.csh','composite_a.csh',
                  'deferred2.csh','gbuffers_water.fsh'):
         clear = reflection[name+' clear']
-        assert 'sampler_cloud_' not in clear and 'img_cloud_' not in clear, name
+        assert not re.search(r'color(?:tex|img)1[67]:',clear), name
         assert 'cloudCoverageTex:' not in clear, name
         if name in ('prepare5.csh','prepare8.csh','gbuffers_water.fsh'):
-            assert 'sampler_skyview:' in clear and 'sampler_cloud_env:' in reflection[name]
+            assert 'sampler_skyview:' in clear and 'colortex16:' in reflection[name]
     assert 'image.img_skyview = sampler_skyview rgba rgba16f half_float false false 512 512' in props
-    assert 'image.img_sky_specular = sampler_sky_specular rgba rgba16f half_float false false 96 384' in props
-    for mask in range(1,16):
+    assert 'size.buffer.colortex19 = 0.25 0.25' in props
+    assert 'size.buffer.colortex22 = 72 480' in props
+    for mask in range(16):
         assert ('colorimg15:' in reflection[f'deferred2.csh vertex{mask}']) == bool(mask & 7)
         assert ('outVertexLight:' in reflection[f'gbuffers_terrain.fsh vertex{mask}']) == bool(mask & 7)
-    assert 'colorimg15:' not in reflection['deferred2.csh']
-    # Both images are written by the same invocation on a single 2D grid.
-    sizes = [re.search(rf'^image\.img_cloud_{k} = (.+)$',props,re.M)[1].split()[-2:]
-             for k in ('env','shadow')]
-    assert sizes[0] == sizes[1] and int(sizes[0][1]) % 2 == 0
+    # The shadow dispatch also covers two square environment tiles.
+    sizes = [re.search(rf'^size\.buffer\.colortex{k} = (.+)$',props,re.M)[1].split()
+             for k in (16,17)]
+    camera, height = map(int,sizes[0])
+    sea = height-camera
+    w,h = map(int,sizes[1])
+    assert 0 < sea <= camera and sea % 8 == camera % 8 == 0
+    assert sea*sea + camera*camera <= w*h
 
 
 def check_temporal(root, reflection, props):
-    camera = (root/'lib/temporal/camera.glsl').read_text('utf8')
-    pattern = camera.split('pattern[8] =',1)[1].split(';',1)[0]
-    points = re.findall(r'vec2\(\s*(-?\d+),\s*(-?\d+)\)',pattern)
-    assert len(points) == 8
-    for axis in zip(*points):
-        assert sorted(map(int,axis)) == list(range(-7,8,2))  # zero mean, one per stratum
-
+    sampling = (root/'lib/utility/sampling.glsl').read_text('utf8')
+    digits = sampling.split('digits[8] =',1)[1].split(';',1)[0]
+    points = re.findall(r'vec2\((\d+),(\d+)\)',digits)
+    assert list(zip(*points)) == [tuple('8 4 12 2 10 6 14 1'.split()),tuple('36147258')]
+    assert 'img_velocity:' in reflection['composite.csh']
+    assert 'img_velocity:' not in reflection['composite.csh no TAA']
+    assert 'colorimg5:' in reflection['deferred.csh']
+    assert 'colortex5:' in reflection['deferred1_a.csh']
+    for name in ('deferred.csh','deferred1_a.csh','deferred2.csh'):
+        assert 'gtao_' not in reflection[name+' no TAA']
+        assert 'colorimg5:' not in reflection[name+' no TAA']
     for slot in ('even','odd'):
+        assert f'img_gtao_{slot}:' in reflection['deferred1_a.csh']
+        assert f'gtao_{slot}:' in reflection['deferred2.csh']
         assert f'image.img_taa_{slot} = sampler_taa_{slot} rgba rgba16f half_float false true 1.0 1.0' in props
         assert f'img_taa_{slot}:' in reflection['composite.csh']
         resolve = reflection['composite1.csh']
@@ -130,12 +144,16 @@ def check_temporal(root, reflection, props):
     for field,offset in [('previousViewFromView',192),('historyState',256),('temporal',272)]:
         for label in ('prepare5.csh','composite.csh'):
             assert f'FrameBlock.{field}: offset {offset},' in reflection[label], label
+    for field,offset in [('moonDirection',288),('solarProjection',304)]:
+        assert f'FrameBlock.{field}: offset {offset},' in reflection['prepare5.csh']
     assert 'FrameBlock.historyState:' in reflection['setup1.csh']
     assert 'FrameBlock.temporal:' in reflection['gbuffers_terrain.vsh']
     assert 'FrameBlock.temporal:' in reflection['deferred2.csh']
     assert 'colortex3:' in reflection['composite.csh']
     assert 'colortex3:' not in reflection['composite.csh no TAA']
-    assert 'blend.gbuffers_water = SRC_ALPHA ONE_MINUS_SRC_ALPHA ZERO ZERO' in props
+    assert 'separateEntityDraws = true' in props
+    for program in ('water', 'entities_translucent', 'block_translucent', 'hand_water'):
+        assert f'blend.gbuffers_{program} = SRC_ALPHA ONE_MINUS_SRC_ALPHA ZERO ZERO' in props
     for label,info in reflection.items():
         if ' no TAA' in label:
             for marker in ('img_taa_', 'sampler_taa_', 'FrameBlock.temporal:',
@@ -146,18 +164,18 @@ def check_temporal(root, reflection, props):
 def vertex_variants(source):
     flags = ['VERTEX_LIGHT_TRANSMISSION','VERTEX_VIEW_TRANSMISSION',
              'VERTEX_SKY_DIFFUSE','VERTEX_ENV_HEIGHT']
-    for mask in range(1,16):
+    for mask in range(16):
         text = source
         for i,flag in enumerate(flags):
-            if mask & (1 << i):
-                text = text.replace('//#define '+flag,'#define '+flag)
+            prefix = '' if mask & (1 << i) else '//'
+            text = re.sub(r'^(?://)?#define '+flag+r'\b',prefix+'#define '+flag,text,flags=re.M)
         yield f'vertex{mask}',text
-    yield 'vertex clear',text.replace('#define TEMP_VOLUMETRIC_CLOUDS','')
-    yield 'vertex spectral',text.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
+    yield 'vertex clear',text.replace('#define CLOUD_PROTOTYPE','')
+    yield 'vertex spectral',text.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
 
 
 def terrain_variants(source):
-    yield 'no TAA', source.replace('#define ENABLE_TAA', '')
+    yield 'no TAA', source.replace('#define TAA_ENABLED', '')
     yield 'dry', source.replace('#define RAIN_WETNESS', '')
     yield 'still', source.replace('#define RAIN_RIPPLES', '')
 
@@ -222,7 +240,7 @@ def check_shadows(reflection):
         if not label.startswith('deferred2.csh'):
             continue
         if ' clear' in label:
-            assert 'sampler_cloud_' not in info, label
+            assert 'colortex17:' not in info, label
         assert len(re.findall(r'type (?:8b5e|8b62),',info)) <= 16, label
         assert 'shadowcolor0:' not in info and 'shadowtex0:' not in info
         assert 'FrameBlock.directDirection:' in info and 'FrameBlock.directIrradiance:' in info
@@ -251,14 +269,38 @@ def check_dispatch(root, props):
         groups = re.search(r'workGroups\s*=\s*ivec3\((\d+),\s*(\d+),\s*1\)',source)
         assert groups and (int(groups[1])*8,int(groups[2])*8) == (int(x),int(y)), name
 
+    shadow = next(k for k in kernels if 'imageStore(colorimg17,' in k)
+    assert 'ivec3(24,24,1)' in shadow and 'size.buffer.colortex17 = 192 192' in props
+
     # The Froxel dispatch covers a single unpadded tile; it writes all slices.
     atlas = (root/'lib/atmosphere/aerial.glsl').read_text('utf8')
     writer = (root/'program/prepare/froxel_cs.glsl').read_text('utf8')
     cols = int(re.search(r'FROXEL_COLUMNS\s*=\s*(\d+)',atlas)[1])
     rows = int(re.search(r'#define FROXEL_SLICES\s+(\d+)',atlas)[1])
-    w,h = map(float,images['img_froxel'].split()[-2:])
+    w,h = map(float,re.search(r'^size\.buffer\.colortex21 = (.+)$',props,re.M)[1].split())
     x,y = re.search(r'workGroupsRender\s*=\s*vec2\(([\d.]+),\s*([\d.]+)\)',writer).groups()
     assert float(x) >= w/cols and float(y) >= h/rows
+
+
+def dh_variants(path, text):
+    # Stand in for the declarations injected by Iris, never shipped with the pack.
+    if path.stem not in ('dh_terrain','deferred2','composite2_a'):
+        return
+    header, body = text.split('\n',1)
+    prefix = header+'\n#define DISTANT_HORIZONS\n'
+    if path.name == 'dh_terrain.vsh':
+        ids = 'UNKNOWN LEAVES STONE WOOD METAL DIRT LAVA DEEPSLATE SNOW SAND TERRACOTTA NETHER_STONE WATER GRASS AIR ILLUMINATED'
+        prefix += ''.join(f'#define DH_BLOCK_{name} {i}\n' for i,name in enumerate(ids.split()))
+        prefix += 'in int dhMaterialId;\n'
+    yield 'DH', prefix+body
+    if path.stem == 'dh_terrain':
+        prefix += '#define DISTANT_HORIZONS_TEXTURES\n'
+        if path.suffix == '.fsh':
+            prefix += 'bool dh_hasTexture(){return true;}\nvec4 dh_sampleTexture(){return vec4(1);}\n'
+        yield 'DH textured', prefix+body
+    elif path.stem == 'deferred2':
+        yield 'DH vertex', prefix+list(vertex_variants(body))[15][1]
+        yield 'DH clear', prefix+body.replace('#define CLOUD_PROTOTYPE','').replace('#define TAA_ENABLED','')
 
 
 def transparency_variants(path, source):
@@ -267,12 +309,13 @@ def transparency_variants(path, source):
         yield 'noScatter', source.replace('#define WATER_SCATTERING 0.045', '#define WATER_SCATTERING 0.0')
     if path.stem == 'gbuffers_water':
         yield 'noSSR', source.replace('#define WATER_SSR', '')
-    if path.stem in ('gbuffers_water', 'gbuffers_hand_water', 'deferred2', 'final'):
+    if path.stem in ('gbuffers_water', 'gbuffers_hand_water', 'gbuffers_entities_translucent',
+                     'gbuffers_block_translucent', 'deferred2', 'final'):
         for mode in (1, 2):
             text = source.replace('#define TRANSPARENCY_VIEW 0', f'#define TRANSPARENCY_VIEW {mode}')
             yield f'probe{mode}', text
             if path.stem == 'final':
-                yield f'probe{mode}_noTAA', text.replace('#define ENABLE_TAA', '')
+                yield f'probe{mode}_noTAA', text.replace('#define TAA_ENABLED', '')
 
 
 def link_graphics(root, entries):
@@ -284,6 +327,7 @@ def link_graphics(root, entries):
         source = expand(root,path)
         variants = [('',source)]
         variants.extend(transparency_variants(path, source))
+        variants.extend(dh_variants(path,source))
         if path.stem == 'gbuffers_terrain':
             variants.extend(terrain_variants(source))
             variants.extend(vertex_variants(source))
@@ -302,17 +346,27 @@ def link_graphics(root, entries):
     return len(groups)
 
 
+def check_image_budget(root):
+    # All current optional image groups can be enabled together.
+    props = (root/'shaders.properties').read_text('utf8')
+    count = len(re.findall(r'^\s*image\.', props, re.M))
+    if count > 16:
+        raise ValueError(f'Iris allows 16 custom images, found {count}')
+    return count
+
+
 def compile_programs():
     """Compile only the default generated Iris stages in a temporary pack."""
     with TemporaryDirectory() as temp:
         root = Path(temp)/'shaders'
         build.build(root)
+        count = check_image_budget(root)
         entries = sorted((root/'world0').iterdir())
         jobs = [(STAGES[p.suffix[1:]], expand(root, p), p.name) for p in entries]
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             for _ in pool.map(validate, jobs):
                 pass
-        print(f'{len(entries)} default program stages compiled')
+        print(f'{len(entries)} default program stages compiled, {count}/16 custom images')
 
 
 def main():
@@ -321,16 +375,19 @@ def main():
     with TemporaryDirectory() as temp:
         root=Path(temp)/'shaders'
         build.build(root)
+        check_image_budget(root)
         check_shader_structure(root)
         for name,stride in [('direction',8),('color',4)]:
             assert (root/f'textures/star_{name}.dat').stat().st_size==stride*512**2
-        assert (root/'textures/phase_lut.dat').stat().st_size == 1025*4*2
+        assert (root/'textures/phase_lut.dat').stat().st_size == 1024*4*2
         assert (root/'textures/sunset_hue.dat').stat().st_size == 256*2
         entries=sorted((root/'world0').iterdir())
         baseline={f'gbuffers_{name}.{stage}' for name in build.GBUFFER_VARIANTS for stage in ('vsh','fsh')}
-        baseline.update({'composite.csh','prepare4_a.csh','composite_a.csh','shadow.vsh','shadow.fsh','final.vsh','final.fsh'})
+        baseline.update({'deferred.csh','deferred1_a.csh','composite.csh','prepare4_a.csh','composite_a.csh','shadow.vsh','shadow.fsh','final.vsh','final.fsh'})
         for prefix,count in (('setup',2),('prepare',8),('deferred',2),('composite',22)):
             baseline.update(f'{prefix}{i}.csh' for i in range(1,count+1))
+        baseline.update(f'composite23.{ext}' for ext in ('vsh','gsh','fsh'))
+        baseline.update(('dh_terrain.vsh','dh_terrain.fsh'))
         missing=baseline-{p.name for p in entries}
         if missing:
             raise ValueError(f'Missing baseline programs: {sorted(missing)}')
@@ -338,14 +395,14 @@ def main():
         for path in entries:
             text=expand(root,path)
             stage=STAGES[path.suffix[1:]]
-            for variant, shader in transparency_variants(path, text):
+            for variant, shader in (*transparency_variants(path, text), *dh_variants(path, text)):
                 jobs.append((stage, shader, variant+' '+path.name))
             assert '{{' not in text
             jobs.append((stage,text,path.name))
-            if '#ifdef TEMP_VOLUMETRIC_CLOUDS' in text:
-                clear = text.replace('#define TEMP_VOLUMETRIC_CLOUDS','')
+            if '#ifdef CLOUD_PROTOTYPE' in text:
+                clear = text.replace('#define CLOUD_PROTOTYPE','')
                 jobs.append((stage,clear,path.name+' clear'))
-                spectral = clear.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
+                spectral = clear.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
                 jobs.append((stage,spectral,path.name+' clear spectral'))
             if path.stem in ('gbuffers_terrain','gbuffers_water','deferred2'):
                 for variant,shader in vertex_variants(text):
@@ -353,9 +410,9 @@ def main():
             if path.stem == 'gbuffers_terrain':
                 for suffix,source in terrain_variants(text):
                     jobs.append((stage,source,path.name+' '+suffix))
-            elif path.name in ('prepare5.csh','setup1.csh','deferred2.csh','composite.csh','composite_a.csh','composite1.csh',
+            elif path.name in ('prepare5.csh','setup1.csh','deferred.csh','deferred1_a.csh','deferred2.csh','composite.csh','composite_a.csh','composite1.csh',
                                'composite2.csh','composite4.csh','final.fsh'):
-                off = text.replace('#define ENABLE_TAA','')
+                off = text.replace('#define TAA_ENABLED','')
                 jobs.append((stage,off,path.name+' no TAA'))
                 if path.name == 'deferred2.csh':
                     contact = off.replace('//#define SHADOW_CONTACT','#define SHADOW_CONTACT')
@@ -379,31 +436,37 @@ def main():
                             source = source.replace('//#define ATM_PER_PIXEL_VIEW','#define ATM_PER_PIXEL_VIEW')
                         label = f'{path.name} light={int(light)} view={int(view)}'
                         jobs.append((stage,source,label))
-                        spectral = source.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
+                        spectral = source.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
                         jobs.append((stage,spectral,label+' spectral'))
                 jobs.extend(shadow_variants(text))
-                no_clouds = text.replace('#define TEMP_VOLUMETRIC_CLOUDS','')
+                no_clouds = text.replace('#define CLOUD_PROTOTYPE','')
                 for stage_name, source, label in shadow_variants(no_clouds):
                     jobs.append((stage_name,source,label+' clear'))
-                jobs.append((stage,text.replace('//#define FAKE_GI','#define FAKE_GI'),path.name+' fake GI'))
-                combined = text.replace('//#define ENABLE_SPECTRAL','#define ENABLE_SPECTRAL')
+                jobs.append((stage,text.replace('//#define FAKE_GI_ENABLED','#define FAKE_GI_ENABLED'),path.name+' fake GI'))
+                combined = text.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
                 jobs.append((stage,combined.replace('#define ATM_SKYVIEW',''),path.name+' spectral stars screen sky'))
-            if '//#define ENABLE_SPECTRAL' in text:
-                spectral = text.replace('//#define ENABLE_SPECTRAL', '#define ENABLE_SPECTRAL')
-                jobs.append((stage, spectral, path.name+' spectral'))
+            if '#define ATM_SPECTRAL' in text:
+                rgb = text.replace('#define ATM_SPECTRAL','')
+                jobs.append((stage,rgb,path.name+' RGB'))
             if 'correctSkyHue(' in text:
-                jobs.append((stage,text.replace('#define SKY_HUE_1D',''),path.name+' no hue'))
+                jobs.append((stage,text.replace('#define ATM_SPECTRAL','').replace('#define ATM_HUE_1D',''),path.name+' no hue'))
             if '#if defined(ATM_SKYVIEW)' in text or '#ifdef ATM_SKYVIEW' in text:
                 jobs.append((stage,text.replace('#define ATM_SKYVIEW',''),path.name+' screen sky'))
             for mode in ('1','2'):
-                if 'SKY_TEST_MODEL ==' in text:
-                    jobs.append((stage,text.replace('#define SKY_TEST_MODEL 0','#define SKY_TEST_MODEL '+mode),path.name+' reference '+mode))
+                if 'ATM_TEST_MODEL ==' in text:
+                    jobs.append((stage,text.replace('#define ATM_TEST_MODEL 0','#define ATM_TEST_MODEL '+mode),path.name+' reference '+mode))
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             reflection = dict(zip((job[2] for job in jobs),pool.map(validate,jobs)))
         props=(root/'shaders.properties').read_text()
         for label in ('deferred2.csh', 'gbuffers_water.fsh'):
-            for resource in ('moonPosition:', 'moonNormalTex:', 'moonAlbedoTex:'):
+            for resource in ('FrameBlock.moonDirection:', 'colortex24:'):
                 assert resource in reflection[label], (label, resource)
+            assert 'moonNormalTex:' not in reflection[label] and 'moonAlbedoTex:' not in reflection[label]
+        for resource in ('moonNormalTex:', 'moonAlbedoTex:', 'colorimg24:'):
+            assert resource in reflection['prepare9.csh'], resource
+        assert 'colorimg24:' in reflection['composite2_a.csh']
+        assert 'size.buffer.colortex24 = 1024 512' in props
+        assert 'colortex24:' in reflection['composite23.gsh']
         for image in ('colorimg0:', 'colorimg2:'):
             assert image in reflection['deferred2.csh']
         for label in ('shadow.fsh','deferred2.csh','gbuffers_water.fsh','composite_a.csh'):
@@ -411,19 +474,19 @@ def main():
         # Water reads the immutable scene, never the blend destination.
         assert 'image.img_opaque = sampler_opaque rgba rgba16f half_float false true 1.0 1.0' in props
         assert 'img_opaque:' in reflection['deferred2.csh']
-        assert 'image.img_direct_share = sampler_direct_share red r8 unsigned_byte false true 1.0 1.0' in props
-        assert 'img_direct_share:' in reflection['deferred2.csh']
+        assert 'size.buffer.colortex20 = 1.0 1.0' in props
+        assert 'colorimg20:' in reflection['deferred2.csh']
         for stage in ('deferred2.csh', 'gbuffers_water.fsh'):
             assert 'causticShallowTex:' in reflection[stage]
             assert 'causticDeepTex:' in reflection[stage]
             assert 'causticShallowTex:' not in reflection['noCaustics '+stage]
             assert 'causticDeepTex:' not in reflection['noCaustics '+stage]
-        assert 'sampler_direct_share:' in reflection['gbuffers_water.fsh']
+        assert 'colortex20:' in reflection['gbuffers_water.fsh']
         assert 'shadowtex1' not in reflection['gbuffers_water.fsh']
         assert 'mc_Entity:' in reflection['gbuffers_water.vsh']
         for label in ('gbuffers_water.fsh','noSSR gbuffers_water.fsh'):
             info = reflection[label]
-            for resource in ('sampler_opaque:', 'sampler_froxel:', 'isEyeInWater:', 'gtexture:'):
+            for resource in ('sampler_opaque:', 'colortex21:', 'isEyeInWater:', 'gtexture:'):
                 assert resource in info, (label, resource)
             assert 'colortex3:' not in info
             assert ('gbufferProjection:' in info) == (not label.startswith('noSSR'))

@@ -1,5 +1,5 @@
-#ifndef TEMP_CLOUD_MODEL
-#define TEMP_CLOUD_MODEL
+#ifndef CLOUDS_PROTOTYPE
+#define CLOUDS_PROTOTYPE
 #include "/lib/clouds/wind.glsl"
 // TEMPORARY. A single weather-driven cumulus shell. All cloud geometry and
 // extinction are in world kilometres, independent of aerial perspective scale.
@@ -18,7 +18,7 @@ uniform vec3 sunDirection;
 
 const float CLOUD_RADIUS = PLANET_RADIUS_KM/ATM_SCALE;
 const float CLOUD_BASE = CLOUD_BASE_M*0.001;
-const float CLOUD_THICKNESS = 1.6;
+const float CLOUD_THICKNESS = 0.5;
 const float CLOUD_TOP = CLOUD_BASE+CLOUD_THICKNESS;
 const float CLOUD_RANGE = 512.0 + 256.0;
 const float CLOUD_EXTINCTION = 17.0*CLOUD_DENSITY; // inverse world km at unit density
@@ -63,22 +63,12 @@ vec2 cloudSegment(float h, float mu, float sceneEnd) {
     return vec2(start,max(start,end));
 }
 
-// Smooth 3D value noise with staggered slices of the pack's 256x256 noise.
-float cloudNoise(vec3 p) {
-    vec3 cell = floor(p);
-    vec3 f = fract(p);
-    f = f*f*(3.0-2.0*f);
-    const vec2 shift = vec2(37,17);
-    vec2 uv = cell.xz + f.xz + shift*cell.y + 0.5;
-    return mix(textureLod(noisetex,uv/256.0,0.0).r,
-               textureLod(noisetex,(uv+shift)/256.0,0.0).r,f.y);
-}
-
+#include "/lib/utility/noise.glsl"
 float cloudDensity(vec3 p, vec2 anchor, bool detail) {
     float t = (cloudHeight(p)-CLOUD_BASE)/CLOUD_THICKNESS;
     if (t <= 0.0 || t >= 1.0 || CLOUD_COVERAGE <= 0.0) return 0.0;
     vec2 xz = p.xz + anchor + vec2(0.18,-0.08)*t*t;
-    float weather = textureLod(cloudCoverageTex,xz/100.0,0.0).r;
+    float weather = textureLod(cloudCoverageTex,xz/30.0,0.0).r;
     weather = pow(weather, 3.0);
     // The supplied coverage texture is concentrated near 0.75. Stronger
     // weather cells grow taller; the flat base and tapered cap share a field.
@@ -87,11 +77,11 @@ float cloudDensity(vec3 p, vec2 anchor, bool detail) {
     float field = cover - 0.66 - 0.48*(1.0-profile);
     // The combined positive noise excursion is bounded by half the amplitudes.
     if (field < (detail ? -0.29 : -0.18)) return 0.0;
-    vec3 q = vec3(xz.x,p.y,xz.y)/0.256;
-    field += 0.36*(cloudNoise(q)-0.5);
+    vec3 q = vec3(xz.x,p.y,xz.y)*8;
+    field += 0.36*(valueNoise3D(noisetex,q)-0.5);
     if (detail) {
-        field += 0.15*(cloudNoise(2.0*q+11.0)-0.5);
-        field += 0.07*(cloudNoise(4.0*q+29.0)-0.5);
+        field += 0.15*(valueNoise3D(noisetex,2.0*q+11.0)-0.5);
+        field += 0.07*(valueNoise3D(noisetex,4.0*q+29.0)-0.5);
     }
     return smoothstep(0.0,0.32,field)*profile;
 }
@@ -146,8 +136,12 @@ CloudLayer marchCloud(vec3 dir, float h, float limit, int steps, float jitter, b
         vec3 up = normalize(p+vec3(0,CLOUD_RADIUS,0));
         vec4 T = beam(sampler_transmit_lut,height*ATM_SCALE,dot(up,sun));
         vec3 direct = SUN_IRRADIANCE*projectLight(T);
-        float tau = cloudLightDepth(p,sun,anchor);
-        float scatter = dot(lobes,exp(-tau*vec3(1.0,0.45,0.18)));
+        // A blocked beam needs neither the secondary march nor its phase lobes.
+        float scatter = 0.0;
+        if (any(greaterThan(direct,vec3(0)))) {
+            float tau = cloudLightDepth(p,sun,anchor);
+            scatter = dot(lobes,exp(-tau*vec3(1.0,0.45,0.18)));
+        }
         float altitude = saturate((height-CLOUD_BASE)/CLOUD_THICKNESS);
         vec3 source = direct*scatter + ambient*mix(0.14,0.55,altitude);
         float stepT = exp(-CLOUD_EXTINCTION*density*ds);

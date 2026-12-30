@@ -13,7 +13,7 @@ uniform sampler2D BLOOM_SRC;
 
 // Read-write image: not `writeonly` because the accumulation reads the texel
 // written by the previous pass.
-layout({{RT_BLOOM1_FORMAT}}) uniform image2D BLOOM_DST_IMG;
+layout({{RT_HALF_FORMAT}}) uniform image2D BLOOM_DST_IMG;
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 // The destination is one level finer than the source level being read.

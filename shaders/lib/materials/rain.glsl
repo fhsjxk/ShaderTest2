@@ -9,18 +9,12 @@ uniform int biome_precipitation;
 uniform float wetness;
 uniform sampler2D noisetex;
 
+#include "/lib/utility/noise.glsl"
 // Both wavelengths divide the 1024 m wrap period of the world coordinates.
 // Offset each elevation so overhangs do not duplicate the pavement below.
-float basinNoise(vec2 p, float wavelength) {
-    vec2 cell = p / wavelength;
-    vec2 f = fract(cell);
-    vec2 uv = floor(cell) + smoothstep(vec2(0), vec2(1), f) + 0.5;
-    return textureLod(noisetex, uv / vec2(textureSize(noisetex, 0)), 0.0).r;
-}
-
 float puddleMask(vec3 position, float water, float pooling) {
     vec2 p = position.xz + floor(position.y + 0.01) * vec2(13.0, 7.0);
-    float basin = mix(basinNoise(p, 2.0), basinNoise(p, 0.5), 0.28);
+    float basin = mix(valueNoise2D(noisetex,p/2.0), valueNoise2D(noisetex,p/0.5), 0.28);
     float fill = PUDDLE_COVERAGE * pooling * smoothstep(0.5, 1.0, water);
     // A continuous water line keeps the pools connected as they dry out.
     return smoothstep(0.0, 0.12, fill - basin);
