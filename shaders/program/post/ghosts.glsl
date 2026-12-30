@@ -1,5 +1,6 @@
 #ifdef SHADER_VERT
-void main() {
+void main()
+{
     gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
 }
 #endif
@@ -14,8 +15,10 @@ uniform float viewHeight;
 out vec2 localUV;
 flat out vec4 tintAndCore;
 
-void emitGhost(vec2 centre, float aspect, float radius, float core, vec3 tint) {
-    for (int i=0; i<4; ++i) {
+void emitGhost(vec2 centre, float aspect, float radius, float core, vec3 tint)
+{
+    for (int i=0; i<4; ++i)
+    {
         vec2 corner = vec2(i&1,i>>1)*2.0-1.0;
         localUV = corner;
         tintAndCore = vec4(tint,core/radius);
@@ -25,7 +28,8 @@ void emitGhost(vec2 centre, float aspect, float radius, float core, vec3 tint) {
     EndPrimitive();
 }
 
-void main() {
+void main()
+{
     // Emit once even when Iris submits two fullscreen triangles.
     if (gl_PrimitiveIDIn != 0) return;
     vec3 light = flareRadiance();
@@ -51,7 +55,8 @@ in vec2 localUV;
 flat in vec4 tintAndCore;
 layout(location = 0) out vec4 ghost;
 
-void main() {
+void main()
+{
     float mask = 1.0-smoothstep(tintAndCore.a,1.0,length(localUV));
     ghost = vec4(tintAndCore.rgb*mask,0.0);
 }

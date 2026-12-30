@@ -14,7 +14,8 @@ uniform sampler2DShadow shadowtex1HW;
 uniform mat4 shadowModelView;
 uniform mat4 shadowProjection;
 
-struct ShadowReceiver {
+struct ShadowReceiver
+{
     vec3 uvz;
     mat2 uvPerMeter;
     vec2 depthGradient;
@@ -23,7 +24,8 @@ struct ShadowReceiver {
     float bias;
 };
 
-ShadowReceiver shadowReceiver(vec4 clip, vec3 normal) {
+ShadowReceiver shadowReceiver(vec4 clip, vec3 normal)
+{
     ShadowReceiver r;
     vec4 warped = warpShadowClip(clip);
     r.uvz = warped.xyz/warped.w*0.5 + 0.5;
@@ -48,18 +50,21 @@ ShadowReceiver shadowReceiver(vec4 clip, vec3 normal) {
     return r;
 }
 
-bool validShadowUV(vec2 uv, float texel) {
+bool validShadowUV(vec2 uv, float texel)
+{
     return all(lessThanEqual(abs(uv-0.5),vec2(0.5-0.5*texel)));
 }
 
-float receiverDepth(ShadowReceiver r, vec2 uv) {
+float receiverDepth(ShadowReceiver r, vec2 uv)
+{
     return r.uvz.z + dot(r.depthGradient,uv-r.uvz.xy) - r.bias;
 }
 
 #if !defined(USE_SHADOW_COMPARISON) || defined(SHADOW_PCSS)
 // Positive when the opaque depth is in front of the tangent plane.
 // Use the actual texel centre, not the continuous requested sample location.
-float blockerDelta(ShadowReceiver r, vec2 uv) {
+float blockerDelta(ShadowReceiver r, vec2 uv)
+{
     ivec2 location = ivec2(uv/r.texel);
     vec2 centre = (vec2(location)+0.5)*r.texel;
     float depth = texelFetch(shadowtex1,location,0).r;
@@ -67,7 +72,8 @@ float blockerDelta(ShadowReceiver r, vec2 uv) {
 }
 #endif
 
-float compareShadow(ShadowReceiver r, vec2 uv) {
+float compareShadow(ShadowReceiver r, vec2 uv)
+{
     if (!validShadowUV(uv,r.texel)) return 1.0;
 #ifdef USE_SHADOW_COMPARISON
     // A single reference depth is shared by the bilinear comparison footprint.
@@ -83,19 +89,22 @@ float compareShadow(ShadowReceiver r, vec2 uv) {
 const mat2 SHADOW_ROTATION = mat2(-0.73736888,0.67549029,-0.67549029,-0.73736888);
 
 #ifdef SHADOW_PCSS
-float blockerDistance(ShadowReceiver r, vec2 direction, float tanRadius) {
+float blockerDistance(ShadowReceiver r, vec2 direction, float tanRadius)
+{
     const int SEARCH_TAPS = 9;
     float reach = min(shadowDistance,r.uvz.z/r.depthPerMeter);
     float radius = reach*tanRadius;
     float total = 0.0;
     int count = 0;
-    for (int i=0; i<SEARCH_TAPS; ++i) {
+    for (int i=0; i<SEARCH_TAPS; ++i)
+    {
         float t = sqrt(float(i)/float(SEARCH_TAPS-1));
         vec2 uv = r.uvz.xy + r.uvPerMeter*direction*(t*radius);
         direction = SHADOW_ROTATION*direction;
         if (!validShadowUV(uv,r.texel)) continue;
         float delta = blockerDelta(r,uv);
-        if (delta > 0.0) {
+        if (delta > 0.0)
+        {
             total += delta;
             ++count;
         }
@@ -104,7 +113,8 @@ float blockerDistance(ShadowReceiver r, vec2 direction, float tanRadius) {
 }
 #endif
 
-float filteredShadow(ShadowReceiver r, float angle, float tanRadius) {
+float filteredShadow(ShadowReceiver r, float angle, float tanRadius)
+{
     vec2 direction = vec2(cos(angle),sin(angle));
 #ifdef SHADOW_PCSS
     float separation = blockerDistance(r,direction,tanRadius);
@@ -114,7 +124,8 @@ float filteredShadow(ShadowReceiver r, float angle, float tanRadius) {
     float radius = separation*tanRadius;
     float sum = 0.0;
     const int PAIRS = SHADOW_PCF_SAMPLES/2;
-    for (int i=0; i<PAIRS; ++i) {
+    for (int i=0; i<PAIRS; ++i)
+    {
         vec2 axis = r.uvPerMeter*direction;
         // Keep a minimum anti-aliasing footprint even at contact.
         float extent = max(radius,1.25*r.texel/length(axis));

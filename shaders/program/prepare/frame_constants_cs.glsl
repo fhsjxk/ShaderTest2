@@ -26,7 +26,8 @@ const int MERIDIANS = int(gl_WorkGroupSize.x);
 const int ROWS = 64;
 shared vec3 partialSH[9][MERIDIANS];
 
-void projectSky(int lane, vec3 sun, float altitude) {
+void projectSky(int lane, vec3 sun, float altitude)
+{
     float dPhi = 2.0*PI/float(MERIDIANS);
     float phi = (float(lane)+0.5)*dPhi;
     vec2 axis = solarAxis(sun);
@@ -38,7 +39,8 @@ void projectSky(int lane, vec3 sun, float altitude) {
     vec3 sums[9];
     for (int i=0; i<9; ++i) sums[i] = vec3(0);
 
-    for (int j=0; j<ROWS; ++j) {
+    for (int j=0; j<ROWS; ++j)
+    {
         float t = (float(j)+0.5)*(2.0/float(ROWS))-1.0;
         float span = t < 0.0 ? horizon : PI-horizon;
         float theta = horizon + t*span;
@@ -58,8 +60,10 @@ void projectSky(int lane, vec3 sun, float altitude) {
 
     for (int i=0; i<9; ++i) partialSH[i][lane] = sums[i];
     barrier();
-    for (int stride=MERIDIANS/2; stride>0; stride/=2) {
-        if (lane < stride) {
+    for (int stride=MERIDIANS/2; stride>0; stride/=2)
+    {
+        if (lane < stride)
+        {
             for (int i=0; i<9; ++i) partialSH[i][lane] += partialSH[i][lane+stride];
         }
         barrier();
@@ -68,7 +72,8 @@ void projectSky(int lane, vec3 sun, float altitude) {
         frameBlock.skySH[lane] = vec4(partialSH[lane][0]*SKY_COSINE_WEIGHTS[lane],0);
 }
 
-void main() {
+void main()
+{
     int lane = int(gl_LocalInvocationIndex);
     vec3 sun = normalize(sunDirection);
     float altitude = cameraAltitudeKm();

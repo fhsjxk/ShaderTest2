@@ -34,24 +34,28 @@ const int MAT_GLASS = 13;
 const int MAT_OTHER = 255;
 
 // Only terrain can reuse the camera transform without an object correction.
-bool usesTerrainHistory(int id) {
+bool usesTerrainHistory(int id)
+{
     return id <= MAT_FROZEN && id != MAT_FOLIAGE;
 }
 
-int terrainMaterial(int blockId, vec3 geometricNormal) {
+int terrainMaterial(int blockId, vec3 geometricNormal)
+{
     if (blockId == MAT_GRASS && geometricNormal.y < 0.999) return MAT_SOIL;
     return blockId > 0 && blockId <= MAT_FROZEN ? blockId : MAT_TERRAIN;
 }
 
 // Author estimates for vanilla textures. Porosity controls wet darkening,
 // pooling controls the fraction of the top face that can hold standing water.
-struct VanillaFinish {
+struct VanillaFinish
+{
     float roughness;
     float porosity;
     float pooling;
 };
 
-VanillaFinish vanillaFinish(int id) {
+VanillaFinish vanillaFinish(int id)
+{
     if (id == MAT_GRASS)    return VanillaFinish(0.90, 0.65, 0.32);
     if (id == MAT_SOIL)     return VanillaFinish(0.93, 0.95, 0.58);
     if (id == MAT_SAND)     return VanillaFinish(0.96, 1.00, 0.00);

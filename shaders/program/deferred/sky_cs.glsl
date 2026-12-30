@@ -1,6 +1,7 @@
 // SHADER_COMP
 #ifdef SHADER_COMP
 #include "/lib/atmosphere/geometry.glsl"
+#include "/lib/utility/projection.glsl"
 
 uniform sampler2D sampler_transmit_lut;
 uniform vec3 sunDirection;
@@ -34,21 +35,19 @@ void main()
     }
 
     vec2 uv = (vec2(pixelCoord) + 0.5) / vec2(skyRes);
-    vec3 clipPos = vec3(uv * 2.0 - 1.0, 1.0);
-    vec3 viewPos = (gbufferProjectionInverse * vec4(clipPos, 1.0)).xyz;
-    vec3 viewRay = mat3(gbufferModelViewInverse) * viewPos;
+    vec3 viewRay = worldRayDirection(gbufferProjectionInverse,gbufferModelViewInverse,uv);
 
     #if ATM_TEST_MODEL == 1
     // ══════ TEST ONLY ══════
-    vec3 sky = bn08Inscattering(normalize(sunDirection), normalize(viewRay),
+    vec3 sky = bn08Inscattering(normalize(sunDirection), viewRay,
                                 cameraAltitudeKm());
     #elif ATM_TEST_MODEL == 2
     // ══════ TEST ONLY ══════
-    vec3 sky = bn17Inscattering(normalize(sunDirection), normalize(viewRay),
+    vec3 sky = bn17Inscattering(normalize(sunDirection), viewRay,
                                 cameraAltitudeKm());
     #else
     vec3 sky = skyRadiance(sampler_transmit_lut, normalize(sunDirection),
-                           normalize(viewRay), cameraAltitudeKm());
+                           viewRay, cameraAltitudeKm());
     #endif
     imageStore({{RT_SKY_IMG}}, pixelCoord, vec4(guardHalf(sky), 1.0));
 }

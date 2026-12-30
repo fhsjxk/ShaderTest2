@@ -9,7 +9,8 @@ out vec2 lightmap;
 flat out vec3 worldNormal;
 flat out int materialId;
 
-void main() {
+void main()
+{
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
     gl_Position = gl_ProjectionMatrix * view;
     viewPosition = view.xyz;
@@ -40,10 +41,12 @@ layout(location = 0) out vec4 outBaseColor;
 layout(location = 1) out vec4 outNormal;
 layout(location = 2) out vec4 outLightmap;
 
-void main() {
+void main()
+{
     vec3 albedo = tint;
     #ifdef DISTANT_HORIZONS_TEXTURES
-    if (dh_hasTexture()) {
+    if (dh_hasTexture())
+    {
         vec4 tile = dh_sampleTexture();
         albedo = mix(tint,clamp(tint*tile.rgb*2.0,0.0,1.0),tile.a);
     }

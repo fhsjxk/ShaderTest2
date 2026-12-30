@@ -9,14 +9,17 @@
 #include "/lib/atmosphere/transmittance.glsl"
 #include "/lib/atmosphere/phase.glsl"
 uniform sampler2D sampler_multiscat;
+uniform sampler2D phaseLutTex;
 
-vec2 transferUV(float mu,float heightKm) {
+vec2 transferUV(float mu,float heightKm)
+{
     const vec2 size = vec2({{IMG_MULTISCAT_SIZE_X}}, {{IMG_MULTISCAT_SIZE_Y}}/2);
     vec2 u = vec2(mu*0.5+0.5,sqrt(max(0.0,heightKm/ATMOSPHERE_THICKNESS_KM)));
     return (clamp(u,0.0,1.0)*(size-1.0)+0.5)/(size*vec2(1,2));
 }
 
-vec4 diffuseSource(AirSample m,float mu,float h) {
+vec4 diffuseSource(AirSample m,float mu,float h)
+{
 #ifdef ATM_MULTISCATTERING
     vec2 uv = transferUV(mu,h);
     vec4 source = textureLod(sampler_multiscat,uv,0.0)*(m.ray+m.aerosol);
@@ -31,7 +34,8 @@ vec4 diffuseSource(AirSample m,float mu,float h) {
 
 // p is the segment midpoint. Keep all channels until the RGB storage boundary.
 void integrateAir(sampler2D lut, vec3 sun, vec2 phase, vec3 p, float ds,
-                  inout vec4 T, inout vec4 direct, inout vec4 diffuse) {
+                  inout vec4 T, inout vec4 direct, inout vec4 diffuse)
+{
     float r = length(p);
     float h = max(0.0,r-PLANET_RADIUS_KM);
     float mu = dot(p/r,sun);
@@ -42,14 +46,16 @@ void integrateAir(sampler2D lut, vec3 sun, vec2 phase, vec3 p, float ds,
     T *= exp(-m.extinction*ds);
 }
 
-vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude) {
+vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude)
+{
     vec3 p = vec3(0,PLANET_RADIUS_KM+altitude,0);
     vec2 limits = airInterval(altitude,v.y,0.0);
     if (limits.y <= limits.x) return vec3(0);
-    vec2 phase = phasePair(v,sun);
+    vec2 phase = phasePair(phaseLutTex,v,sun);
     vec4 T = vec4(1), direct = vec4(0), diffuse = vec4(0);
     float start = limits.x;
-    for (int i=1;i<=48;++i) {
+    for (int i=1;i<=48;++i)
+    {
         float u = float(i)/48.0;
         float end = mix(limits.x,limits.y,u*u);
         integrateAir(lut,sun,phase,p+v*(0.5*(start+end)),end-start,T,direct,diffuse);

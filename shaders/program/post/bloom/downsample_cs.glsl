@@ -31,7 +31,8 @@ void main()
 
     if (any(greaterThanEqual(pixelCoordinate, dstSize))) return;
     // Explicitly mark a collapsed level absent, independent of Iris clear alpha.
-    if (max(dstSize.x, dstSize.y) <= 1) {
+    if (max(dstSize.x, dstSize.y) <= 1)
+    {
         imageStore(BLOOM_DST_IMG, pixelCoordinate, vec4(0.0));
         return;
     }

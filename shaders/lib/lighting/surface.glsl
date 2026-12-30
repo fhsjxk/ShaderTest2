@@ -15,17 +15,20 @@ uniform sampler2D sampler_env_brdf;
 
 // Decoded, world-space inputs. The caller supplies the visible beam and
 // diffuse sky irradiance before local sky visibility and AO are applied.
-struct SurfaceInputs {
+struct SurfaceInputs
+{
     Material material;
     vec3 N;
     vec3 V;
     vec3 skyIrradiance;
     int environmentLayer;
     float skyVisibility;
+    float reflectionVisibility;
     float blockLight;
 };
 
-vec3 shadeDirect(const SurfaceInputs s, float NoV, vec3 L, vec3 directIrradiance) {
+vec3 shadeDirect(const SurfaceInputs s, float NoV, vec3 L, vec3 directIrradiance)
+{
     if (!any(greaterThan(directIrradiance,vec3(0)))) return vec3(0);
     float NoL = saturate(dot(s.N,L));
     vec3 H = L + s.V;
@@ -50,7 +53,8 @@ vec3 shadeDirect(const SurfaceInputs s, float NoV, vec3 L, vec3 directIrradiance
     return (diffuse+specular)*directIrradiance*NoL;
 }
 
-vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView) {
+vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView)
+{
     if (s.skyVisibility <= 0.0 && s.blockLight <= 0.0) return vec3(0);
 
     // Approximate directionless block light as uniform incident radiance.
@@ -59,12 +63,13 @@ vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView) {
     vec3 irradiance = vec3(block);
     vec3 reflection = vec3(block * INV_PI);
     float roughness = s.material.roughness;
-    if (s.skyVisibility > 0.0) {
+    if (s.skyVisibility > 0.0)
+    {
         // 已完成：相机高度的天空球谐替代固定天光。
         /// 临时的值，后面使用球谐光或者ibl代替
         irradiance += s.skyVisibility * s.skyIrradiance;
         vec3 R = reflect(-s.V,s.N);
-        reflection += s.skyVisibility * filteredSky({{RT_SKY_SPECULAR}},skyView,
+        reflection += s.reflectionVisibility * filteredSky({{RT_SKY_SPECULAR}},skyView,
                                                      R,frameBlock.sunDirection.xyz,roughness,s.environmentLayer);
     }
 
@@ -78,7 +83,8 @@ vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView) {
 }
 
 vec3 shadeSurface(const SurfaceInputs s, vec3 L, vec3 directIrradiance,
-                  sampler2D skyView, out vec3 direct) {
+                  sampler2D skyView, out vec3 direct)
+{
     /// 这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
     float NoV = saturate(dot(s.N,s.V));
     direct = shadeDirect(s,NoV,L,directIrradiance);

@@ -11,7 +11,8 @@ uniform sampler2D causticDeepTex;
 
 // Periodic world coordinates, two moving lookups. Red-channel means were
 // measured on the original PNGs. Normalization keeps the mean gain near one.
-float bottomCaustic(vec3 point, float depthM, vec3 lightInWater) {
+float bottomCaustic(vec3 point, float depthM, vec3 lightInWater)
+{
     vec2 p = vec2(cameraPositionInt.xz & ivec2(255)) + cameraPositionFract.xz
            + point.xz + depthM*lightInWater.xz/lightInWater.y;
     float t = frameTimeCounter/3600.0;

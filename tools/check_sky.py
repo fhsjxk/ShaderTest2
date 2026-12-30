@@ -21,8 +21,12 @@ project = kernel('project')
 resolve = ctx.compute_shader(prefix + 'uniform float viewWidth, viewHeight;\n' +
     expand(root,root/'lib/stars/resolve.glsl') + """
 layout(local_size_x=8,local_size_y=8) in;
-layout(std430,binding=3) buffer Test { vec4 result[]; };
-void main(){
+layout(std430,binding=3) buffer Test
+{
+    vec4 result[];
+};
+void main()
+{
     ivec2 p=ivec2(gl_GlobalInvocationID.xy);
     result[int(viewWidth)*p.y+p.x]=vec4(resolveStars(p,vec2(viewWidth,viewHeight)),1);
 }""")
@@ -80,8 +84,12 @@ print('Cross-tile overlap and clear PASS')
 
 hue = ctx.compute_shader(prefix+expand(root,root/'lib/atmosphere/sky_hue.glsl')+"""
 layout(local_size_x=64) in;
-layout(std430,binding=3) buffer Test { vec4 colors[]; };
-void main(){
+layout(std430,binding=3) buffer Test
+{
+    vec4 colors[];
+};
+void main()
+{
     uint i=gl_GlobalInvocationID.x;
     colors[i].rgb=correctSkyHue(colors[i].rgb);
 }""")

@@ -5,7 +5,8 @@ const vec2 workGroupsRender = vec2(1.0, 1.0);
 #include "/lib/temporal/resolve.glsl"
 layout(rg16f) uniform writeonly image2D img_velocity;
 
-void main() {
+void main()
+{
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     ivec2 size = textureSize({{RT_HDR}},0);
     if (any(greaterThanEqual(pixel,size))) return;
@@ -22,5 +23,7 @@ void main() {
 }
 #else
 const ivec3 workGroups = ivec3(1,1,1);
-void main() {}
+void main()
+{
+}
 #endif

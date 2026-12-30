@@ -1,6 +1,8 @@
 #ifndef DEFERRED_OPAQUE
 #define DEFERRED_OPAQUE
 #include "/lib/deferred/bindings.glsl"
+#include "/lib/utility/projection.glsl"
+#include "/lib/utility/color.glsl"
 #include "/lib/water/medium.glsl"
 uniform int isEyeInWater;
 #ifdef USE_GTAO
@@ -33,7 +35,8 @@ uniform sampler2D {{RT_FROXEL}};
 layout(rgba32ui) uniform readonly uimage2D colorimg15;
 #endif
 
-struct DeferredSurface {
+struct DeferredSurface
+{
     SurfaceInputs lighting;
     vec3 geometricN;
     vec3 viewPosition;
@@ -63,15 +66,16 @@ DeferredSurface readSurfaceInputs(ivec2 pixelCoordinate, vec2 uv, float depth, v
     if (accumulate) s.airUV += frameBlock.temporal.xy;
     #endif
     #ifdef DISTANT_HORIZONS
-    if (distant) {
+    if (distant)
+    {
         // Same camera ray, different near/far planes. C2.a stores negative km.
-        vec3 ray = (gbufferProjectionInverse*vec4(uv*2.0-1.0,0,1)).xyz;
+        vec3 ray = viewRayVector(gbufferProjectionInverse,uv);
         s.viewPosition = normalize(ray)*(-1000.0*lightmap.a);
-    } else
+    }
+    else
     #endif
     {
-        vec4 view = gbufferProjectionInverse*vec4(s.airUV*2.0-1.0,depth*2.0-1.0,1);
-        s.viewPosition = view.xyz/view.w;
+        s.viewPosition = reconstructViewPosition(gbufferProjectionInverse,s.airUV,depth);
     }
     historyDepth = accumulate ? clamp(-s.viewPosition.z,0.0,HALF_MAX) : 0.0;
     float water = id > MAT_FROZEN ? 0.0 : clamp(lightmap.a, 0.0, 2.0);
@@ -94,13 +98,16 @@ DeferredSurface readSurfaceInputs(ivec2 pixelCoordinate, vec2 uv, float depth, v
     // Only indirect sky lighting sees the product of sky access and local AO.
     s.skylight = saturate(lightmap.g);
     s.lighting.skyVisibility = s.skylight * saturate(lightmap.b);
+    s.lighting.reflectionVisibility = skyReflectionWeight(s.skylight) * saturate(lightmap.b);
     s.lighting.blockLight = saturate(lightmap.r);
     s.lighting.skyIrradiance = vec3(0);
-    if (s.lighting.skyVisibility > 0.0) {
+    if (s.lighting.skyVisibility > 0.0)
+    {
         vec3 skyNormal = s.lighting.N;
         float diffuseScale = 1.0;
         #ifdef USE_GTAO
-        if (!distant) {
+        if (!distant)
+        {
             vec4 ao = (frameCounter&1)==0 ? texelFetch(sampler_gtao_even,pixelCoordinate,0)
                                           : imageLoad(img_gtao_odd,pixelCoordinate);
             // Vertex AO already attenuates the sky. Apply only additional occlusion.
@@ -110,10 +117,12 @@ DeferredSurface readSurfaceInputs(ivec2 pixelCoordinate, vec2 uv, float depth, v
         #endif
         #ifdef VERTEX_SKY_DIFFUSE
         // Bent normals and puddle ripples require per-pixel evaluation.
-        if (s.hasVertexLight && all(equal(skyNormal,s.geometricN))) {
+        if (s.hasVertexLight && all(equal(skyNormal,s.geometricN)))
+        {
             vec3 sky = vec3(unpackHalf2x16(s.vertexLight.b),unpackHalf2x16(s.vertexLight.a).x);
             s.lighting.skyIrradiance = sky;
-        } else
+        }
+        else
         #endif
         s.lighting.skyIrradiance = skyDiffuseIrradiance(skyNormal);
         s.lighting.skyIrradiance *= diffuseScale;
@@ -123,7 +132,8 @@ DeferredSurface readSurfaceInputs(ivec2 pixelCoordinate, vec2 uv, float depth, v
 
 // The camera beam may be below the horizon while a mountain is still lit.
 // Reuse the extra-atmospheric ratio (including lunar phase) for both lights.
-vec3 incidentIrradiance(const DeferredSurface s, vec3 L) {
+vec3 incidentIrradiance(const DeferredSurface s, vec3 L)
+{
     #ifdef VERTEX_LIGHT_TRANSMISSION
     if (s.hasVertexLight)
         return SUN_IRRADIANCE * frameBlock.directIrradiance.w
@@ -137,7 +147,8 @@ vec3 incidentIrradiance(const DeferredSurface s, vec3 L) {
     #endif
 }
 
-vec3 visibleBeam(const DeferredSurface s, ivec2 pixel) {
+vec3 visibleBeam(const DeferredSurface s, ivec2 pixel)
+{
     vec3 L = frameBlock.directDirection.xyz;
     float NoL = saturate(dot(s.lighting.N,L));
     if (NoL <= 0.0 || dot(s.geometricN,L) <= 0.0) return vec3(0);
@@ -152,13 +163,13 @@ vec3 visibleBeam(const DeferredSurface s, ivec2 pixel) {
     return irradiance * visibility;
 }
 
-vec3 shadeOpaquePixel(ivec2 pixel, vec2 uv, float depth, vec4 lightmap, out float historyDepth, out vec4 opaque, out float directShare) {
+vec3 shadeOpaquePixel(ivec2 pixel, vec2 uv, float depth, vec4 lightmap, out float historyDepth, out vec4 opaque, out float directShare)
+{
     DeferredSurface s = readSurfaceInputs(pixel,uv,depth,lightmap,historyDepth);
     vec3 beamRGB = visibleBeam(s,pixel);
     vec3 direct;
     vec3 color = shadeSurface(s.lighting,frameBlock.directDirection.xyz,beamRGB,sampler_skyview,direct);
-    const vec3 luma = vec3(0.2126,0.7152,0.0722);
-    directShare = saturate(dot(direct,luma)/max(dot(color,luma),1e-8));
+    directShare = saturate(getBrightness(direct)/max(getBrightness(color),1e-8));
     opaque = vec4(guardHalf(color),min(s.viewDistance,HALF_MAX));
     // No exit surface drawn: assume an uninterrupted underwater segment.
     if (isEyeInWater == 1)
@@ -170,7 +181,8 @@ vec3 shadeOpaquePixel(ivec2 pixel, vec2 uv, float depth, vec4 lightmap, out floa
     vec2 interval = sceneAirInterval(h,ray.y);
     AerialTransport air = sampleAerial({{RT_FROXEL}},s.airUV,interval,ray.y,distanceKm);
     #ifdef VERTEX_VIEW_TRANSMISSION
-    if (s.hasVertexLight) {
+    if (s.hasVertexLight)
+    {
         air.transmission = decodeTransmission(s.vertexLight.g);
         return applyAerialPerspective(air,color);
     }

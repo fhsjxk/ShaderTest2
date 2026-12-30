@@ -3,6 +3,7 @@
 #include "/lib/water/medium.glsl"
 #include "/lib/volume/interface.glsl"
 #include "/lib/water/reflection.glsl"
+#include "/lib/lighting/environment_map.glsl"
 #ifdef WATER_WAVE_PROTOTYPE
 #include "/lib/water/waves_prototype.glsl"
 #endif
@@ -13,14 +14,16 @@ uniform sampler2D {{RT_DIRECT_SHARE}};
 uniform sampler2D {{RT_FROXEL}};
 uniform int isEyeInWater;
 
-AerialTransport waterAirPath(vec2 uv, vec3 ray, float metres) {
+AerialTransport waterAirPath(vec2 uv, vec3 ray, float metres)
+{
     vec2 interval = sceneAirInterval(sceneAltitudeKm(),ray.y);
     return sampleAerial({{RT_FROXEL}},uv,interval,ray.y,metres*ATM_KM_PER_BLOCK);
 }
 
 // Remove the virtual air column between a submerged eye and the exit.
 // A nearly opaque channel has no stable inverse.
-vec3 beyondExit(vec4 background, vec2 uv, vec3 ray, float distanceM) {
+vec3 beyondExit(vec4 background, vec2 uv, vec3 ray, float distanceM)
+{
     if (background.a == 0.0) return background.rgb;
     AerialTransport nearAir = waterAirPath(uv,ray,distanceM);
     AerialTransport farAir = waterAirPath(uv,ray,max(background.a,distanceM));
@@ -28,7 +31,8 @@ vec3 beyondExit(vec4 background, vec2 uv, vec3 ray, float distanceM) {
     return max(full-nearAir.single-nearAir.multiple,vec3(0))/max(nearAir.transmission,vec3(1e-4));
 }
 
-vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, out vec4 waterPath) {
+vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, float skylight, out vec4 waterPath)
+{
     vec4 background = texelFetch(sampler_opaque,pixel,0);
     vec2 uv = (vec2(pixel)+0.5)/vec2(textureSize(sampler_opaque,0));
     float distanceM = max(length(position),EPS);
@@ -48,10 +52,11 @@ vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, o
         reflection = submerged ? hit.rgb * waterTransmission(absorption,hit.a) : hit.rgb;
     else
     #endif
-    if (!submerged) reflection = reflectedSky(reflected,layer);
+    if (!submerged) reflection = skyReflectionWeight(skylight) * reflectedSky(reflected,layer);
 
     // Single continuous water segment, no displaced transmission UVs.
-    if (submerged) {
+    if (submerged)
+    {
         vec3 transmitted = F == 1.0 ? vec3(0) : beyondExit(background,uv,ray,distanceM);
         return waterSegment(vec3(0),ray,distanceM,position.y,absorption,
                             mix(transmitted,reflection,F),vec3(0));

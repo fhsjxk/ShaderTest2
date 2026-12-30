@@ -1,6 +1,7 @@
 #ifndef LIGHTING_GTAO
 #define LIGHTING_GTAO
 #include "/lib/utility/sampling.glsl"
+#include "/lib/utility/projection.glsl"
 #include "/lib/utility/noise.glsl"
 #include "/lib/universal/screen.glsl"
 #include "/lib/universal/buffers.glsl"
@@ -8,14 +9,10 @@
 #include "/lib/materials/vanilla.glsl"
 uniform int frameCounter;
 
-vec3 gtaoPosition(vec2 uv, float depth) {
-    vec4 p = gbufferProjectionInverse*vec4(uv*2.0-1.0,depth*2.0-1.0,1.0);
-    return p.xyz/p.w;
-}
-
 // Integrate dot(N,D) sin(theta) and its vector moment from 0 to theta.
 // D = V cos(theta) + T sin(theta). Return (visibility, moment.V, moment.T).
-vec3 gtaoArc(float angle, float nv, float nt) {
+vec3 gtaoArc(float angle, float nv, float nt)
+{
     float s = sin(angle), c = cos(angle);
     float ss = s*s, cc = c*c;
     return vec3(0.5*(nv*ss + nt*(angle-s*c)),
@@ -25,10 +22,12 @@ vec3 gtaoArc(float angle, float nv, float nt) {
 
 // Search one side of a slice. A flat tangent plane leaves the arc intact.
 float gtaoHorizon(ivec2 pixel, ivec2 size, vec2 offset, vec2 jitter,
-                  vec3 point, vec3 V, vec3 N, float edge, float noise) {
+                  vec3 point, vec3 V, vec3 N, float edge, float noise)
+{
     float horizon = edge;
     const int STEPS = 4;
-    for (int i=0; i<STEPS; ++i) {
+    for (int i=0; i<STEPS; ++i)
+    {
         float t = (float(i)+noise)/float(STEPS);
         ivec2 tap = pixel + ivec2(round(offset*t*t));
         if (all(equal(tap,pixel))) continue;
@@ -36,7 +35,7 @@ float gtaoHorizon(ivec2 pixel, ivec2 size, vec2 offset, vec2 jitter,
         float depth = texelFetch(depthtex0,tap,0).r;
         if (depth >= 1.0) continue;
         vec2 uv = (vec2(tap)+0.5)/vec2(size)+jitter;
-        vec3 delta = gtaoPosition(uv,depth)-point;
+        vec3 delta = reconstructViewPosition(gbufferProjectionInverse,uv,depth)-point;
         float d2 = dot(delta,delta);
         if (dot(delta,N) <= max(0.002,0.00005*-point.z)) continue;
         float falloff = 1.0-smoothstep(0.16,1.0,d2/(GTAO_RADIUS*GTAO_RADIUS));
@@ -46,7 +45,8 @@ float gtaoHorizon(ivec2 pixel, ivec2 size, vec2 offset, vec2 jitter,
     return horizon;
 }
 
-vec4 integrateGTAO(ivec2 pixel, ivec2 size) {
+vec4 integrateGTAO(ivec2 pixel, ivec2 size)
+{
     float depth = texelFetch(depthtex0,pixel,0).r;
     if (depth >= 1.0) return vec4(0);
     vec4 packedN = texelFetch({{RT_NORMAL}},pixel,0);
@@ -54,7 +54,7 @@ vec4 integrateGTAO(ivec2 pixel, ivec2 size) {
     bool stable = usesTerrainHistory(id);
     vec2 jitter = stable ? frameBlock.temporal.xy : vec2(0);
     vec2 uv = (vec2(pixel)+0.5)/vec2(size)+jitter;
-    vec3 point = gtaoPosition(uv,depth);
+    vec3 point = reconstructViewPosition(gbufferProjectionInverse,uv,depth);
     vec3 V = normalize(-point);
     mat3 toWorld = mat3(gbufferModelViewInverse);
     vec3 worldN = decodeSurfaceNormal(packedN);
@@ -72,11 +72,13 @@ vec4 integrateGTAO(ivec2 pixel, ivec2 size) {
     const int SLICES = 3;
     float blocked = 0.0, total = 0.0;
     vec3 moment = vec3(0);
-    for (int i=0; i<SLICES; ++i) {
+    for (int i=0; i<SLICES; ++i)
+    {
         float phi = (float(i)+rotation)*PI/float(SLICES);
         vec3 axis = X*cos(phi)+Y*sin(phi);
         vec2 footprint = (axis.xy-axis.z*V.xy/V.z)*scale*(GTAO_RADIUS/-point.z);
-        for (int side=-1; side<=1; side+=2) {
+        for (int side=-1; side<=1; side+=2)
+        {
             vec3 T = axis*float(side);
             float nt = dot(N,T);
             float end = atan(nv,-nt);

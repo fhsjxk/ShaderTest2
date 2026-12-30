@@ -1,6 +1,7 @@
 // SHADER_COMP
 #ifdef SHADER_COMP
 #include "/lib/deferred/sky.glsl"
+#include "/lib/utility/projection.glsl"
 #include "/lib/deferred/opaque.glsl"
 
 layout(rgba16f) uniform writeonly image2D img_opaque;
@@ -24,7 +25,6 @@ void main()
     #endif
     vec2 uv = (vec2(pixelCoordinate) + 0.5) / vec2(viewWidth, viewHeight);
     float depth = texelFetch(depthtex0, pixelCoordinate, 0).r;
-    vec2 clipXY = uv * 2.0 - 1.0;
     vec4 lightmap = vec4(0);
     #ifdef DISTANT_HORIZONS
     lightmap = imageLoad({{RT_LIGHTMAP_IMG}},pixelCoordinate);
@@ -37,11 +37,13 @@ void main()
     vec4 opaque;
     float directShare = 0.0;
     float historyDepth = 0.0;
-    if (sky) {
-        vec3 viewRay = mat3(gbufferModelViewInverse)
-                     * (gbufferProjectionInverse * vec4(clipXY,1.0,1.0)).xyz;
-        outColor = shadeSky(pixelCoordinate,uv,normalize(viewRay));
-    } else {
+    if (sky)
+    {
+        vec3 viewRay = worldRayDirection(gbufferProjectionInverse,gbufferModelViewInverse,uv);
+        outColor = shadeSky(pixelCoordinate,uv,viewRay);
+    }
+    else
+    {
         outColor = shadeOpaquePixel(pixelCoordinate,uv,depth,lightmap,historyDepth,opaque,directShare);
     }
     // Zero distance identifies sky. Keep the resolved sky for exit rays.

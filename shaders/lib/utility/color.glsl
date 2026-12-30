@@ -1,6 +1,12 @@
 #ifndef UTILITY_COLOR
 #define UTILITY_COLOR
 
+vec3 srgbToLinear(vec3 srgb)
+{
+    return mix(pow((srgb + 0.055)/1.055, vec3(2.4)), srgb/12.92,
+               lessThanEqual(srgb, vec3(0.04045)));
+}
+
 // Rec.709 luma.
 float getBrightness(vec3 color)
 {

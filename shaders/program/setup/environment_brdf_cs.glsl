@@ -5,7 +5,8 @@ const ivec3 workGroups = {{IMG_ENV_BRDF_WORKGROUPS}};
 
 // Integrate the directional albedo of a white GGX reflector into two terms
 // so the deferred pass can evaluate F0*A + B for any dielectric material.
-void main() {
+void main()
+{
     const vec2 size = vec2({{IMG_ENV_BRDF_SIZE_X}}, {{IMG_ENV_BRDF_SIZE_Y}});
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     vec2 uv = (vec2(pixel)+0.5)/size;
@@ -14,7 +15,8 @@ void main() {
     vec3 V = vec3(sqrt(1.0-NoV*NoV),0.0,NoV);
     const int SAMPLES = 512;
     vec2 ab = vec2(0);
-    for (int i=0; i<SAMPLES; ++i) {
+    for (int i=0; i<SAMPLES; ++i)
+    {
         vec3 H = sampleGGXHalf(hammersley2D(i,SAMPLES),alpha2);
         float VoH = dot(V,H);
         float NoL = 2.0*VoH*H.z - NoV;

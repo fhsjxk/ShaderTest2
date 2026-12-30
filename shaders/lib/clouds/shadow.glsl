@@ -6,7 +6,8 @@ uniform sampler2D {{RT_CLOUD_SHADOW}};
 
 // TEMPORARY. Project receivers back to the local sea-level plane. The
 // column estimate fades out above the cloud base and near the map border.
-float cloudShadow(vec3 cameraToSurface, vec3 light) {
+float cloudShadow(vec3 cameraToSurface, vec3 light)
+{
     if (light.y <= 0.0) return 1.0;
     float height = eyeAltitude-float(ATM_SEA_LEVEL)+cameraToSurface.y;
     vec2 plane = cameraToSurface.xz - light.xz*(height/max(light.y,0.001));

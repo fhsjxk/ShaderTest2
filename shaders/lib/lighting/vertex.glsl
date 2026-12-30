@@ -9,12 +9,14 @@
 // must never decode as valid transmission or sky irradiance.
 const uint VERTEX_LIGHT_TAG = 0x56A10000u;
 
-uint encodeTransmission(vec3 t) {
+uint encodeTransmission(vec3 t)
+{
     uvec3 q = uvec3(round(sqrt(1.0-saturate(t))*1023.0));
     return q.x | (q.y << 10) | (q.z << 20);
 }
 
-vec3 decodeTransmission(uint packedValue) {
+vec3 decodeTransmission(uint packedValue)
+{
     vec3 q = vec3((uvec3(packedValue) >> uvec3(0,10,20)) & 1023u) / 1023.0;
     return 1.0 - q*q;
 }
@@ -25,7 +27,8 @@ out
 #else
 in
 #endif
-VertexLighting {
+VertexLighting
+{
     #ifdef VERTEX_LIGHT_TRANSMISSION
     vec3 light;
     #endif
@@ -49,7 +52,8 @@ uniform sampler2D sampler_transmit_lut;
 #ifdef VERTEX_SKY_DIFFUSE
 #include "/lib/lighting/sky_sh.glsl"
 #endif
-void evaluateVertexLighting(vec3 offsetM, vec3 normal) {
+void evaluateVertexLighting(vec3 offsetM, vec3 normal)
+{
     #ifdef VERTEX_LIGHT_TRANSMISSION
     vec3 beamRGB = surfaceBeam(sampler_transmit_lut,offsetM,frameBlock.directDirection.xyz);
     vertexLighting.light = beamRGB / projectLight(vec4(1));
@@ -65,7 +69,8 @@ void evaluateVertexLighting(vec3 offsetM, vec3 normal) {
     #endif
 }
 #else
-uvec4 packVertexLighting() {
+uvec4 packVertexLighting()
+{
     uvec4 data = uvec4(0);
     #ifdef VERTEX_LIGHT_TRANSMISSION
     data.r = encodeTransmission(vertexLighting.light);

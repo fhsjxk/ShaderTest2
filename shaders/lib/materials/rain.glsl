@@ -12,7 +12,8 @@ uniform sampler2D noisetex;
 #include "/lib/utility/noise.glsl"
 // Both wavelengths divide the 1024 m wrap period of the world coordinates.
 // Offset each elevation so overhangs do not duplicate the pavement below.
-float puddleMask(vec3 position, float water, float pooling) {
+float puddleMask(vec3 position, float water, float pooling)
+{
     vec2 p = position.xz + floor(position.y + 0.01) * vec2(13.0, 7.0);
     float basin = mix(valueNoise2D(noisetex,p/2.0), valueNoise2D(noisetex,p/0.5), 0.28);
     float fill = PUDDLE_COVERAGE * pooling * smoothstep(0.5, 1.0, water);
@@ -29,7 +30,8 @@ const int RIPPLE_GRID = 8;
 const float RIPPLE_TILE_M = 2.0;
 const float RIPPLE_FPS = 16.0;
 
-vec2 rippleSlope(int frame, vec2 uv) {
+vec2 rippleSlope(int frame, vec2 uv)
+{
     ivec2 tile = ivec2(frame % RIPPLE_GRID, frame / RIPPLE_GRID);
     vec2 size = vec2(textureSize(rainRipplesTex, 0)) / float(RIPPLE_GRID);
     // Keep the bilinear footprint in this frame even at the atlas edges.
@@ -39,14 +41,16 @@ vec2 rippleSlope(int frame, vec2 uv) {
     return (n.rg - 127.0 / 255.0) * vec2(1.0, -1.0) / max(n.b - 0.5, EPS);
 }
 
-vec2 animatedSlope(vec2 tilePosition, float phase) {
+vec2 animatedSlope(vec2 tilePosition, float phase)
+{
     const int frames = RIPPLE_GRID * RIPPLE_GRID;
     int i = int(phase) % frames;
     vec2 uv = fract(tilePosition);
     return mix(rippleSlope(i, uv), rippleSlope((i+1) % frames, uv), fract(phase));
 }
 
-vec2 rainSlope(vec2 position, float footprint) {
+vec2 rainSlope(vec2 position, float footprint)
+{
     // Fade sub-pixel waves before they turn into specular scintillation.
     float texels = footprint * float(textureSize(rainRipplesTex, 0).x / RIPPLE_GRID) / RIPPLE_TILE_M;
     float strength = rainStrength * (1.0 - smoothstep(0.65, 2.0, texels));
@@ -63,7 +67,8 @@ vec2 rainSlope(vec2 position, float footprint) {
 
 // RT_LIGHTMAP.a stores two consecutive intervals. Pools can only form once
 // the substrate is fully wet, so we can store both masks in one scalar.
-float terrainWater(int id, vec3 relative, float sky, float footprint, inout vec3 normal) {
+float terrainWater(int id, vec3 relative, float sky, float footprint, inout vec3 normal)
+{
     if (biome_precipitation != 1 || wetness <= 0.0 || id == MAT_FROZEN) return 0.0;
     float exposure = smoothstep(0.72, 0.98, sky);
     float facing = smoothstep(-0.1, 0.1, normal.y) * (0.35 + 0.65 * max(normal.y, 0.0));
@@ -76,7 +81,8 @@ float terrainWater(int id, vec3 relative, float sky, float footprint, inout vec3
     vec3 p = vec3(cameraPositionInt & ivec3(1023)) + cameraPositionFract + relative;
     float pool = puddleMask(p, water, pooling);
     #ifdef RAIN_RIPPLES
-    if (pool > 0.0) {
+    if (pool > 0.0)
+    {
         vec2 slope = pool * rainSlope(p.xz, footprint);
         normal = normalize(vec3(slope.x, 1.0, slope.y));
     }

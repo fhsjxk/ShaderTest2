@@ -1,6 +1,7 @@
 #ifndef LIGHTING_CONTACT_SHADOW
 #define LIGHTING_CONTACT_SHADOW
 #include "/lib/universal/screen.glsl"
+#include "/lib/utility/projection.glsl"
 #include "/lib/universal/buffers.glsl"
 #ifdef TAA_ENABLED
 #include "/lib/materials/gbuffer.glsl"
@@ -10,11 +11,13 @@ uniform mat4 gbufferProjection;
 
 // A short segment towards the active light, in view-space metres. Unknown
 // samples (off screen, behind the eye or sky) contribute no occlusion.
-float contactVisibility(vec3 position, vec3 normal, vec3 light, float jitter) {
+float contactVisibility(vec3 position, vec3 normal, vec3 light, float jitter)
+{
     const int STEPS = 8;
     const float STEP_M = SHADOW_CONTACT_LENGTH/float(STEPS);
     ivec2 size = textureSize(depthtex0,0);
-    for (int i=0; i<STEPS; ++i) {
+    for (int i=0; i<STEPS; ++i)
+    {
         float distanceM = (float(i)+0.5+0.5*jitter)*STEP_M;
         vec3 point = position + light*distanceM;
         vec4 clip = gbufferProjection*vec4(point,1.0);
@@ -31,11 +34,11 @@ float contactVisibility(vec3 position, vec3 normal, vec3 light, float jitter) {
         int id = decodeMaterialId(texelFetch({{RT_NORMAL}},pixel,0));
         if (usesTerrainHistory(id)) centre += frameBlock.temporal.xy;
         #endif
-        vec4 hit = gbufferProjectionInverse*vec4(2.0*vec3(centre,z)-1.0,1.0);
-        vec3 surface = hit.xyz/hit.w;
+        vec3 surface = reconstructViewPosition(gbufferProjectionInverse,centre,z);
         float gap = surface.z-point.z;
         // Reject the receiver itself and large jumps at depth discontinuities.
-        if (gap > 0.0 && gap < STEP_M && dot(normal,surface-position) > STEP_M*0.05) {
+        if (gap > 0.0 && gap < STEP_M && dot(normal,surface-position) > STEP_M*0.05)
+        {
             return smoothstep(0.65,1.0,distanceM/SHADOW_CONTACT_LENGTH);
         }
     }

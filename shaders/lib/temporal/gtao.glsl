@@ -1,6 +1,7 @@
 #ifndef TEMPORAL_GTAO
 #define TEMPORAL_GTAO
 #include "/lib/temporal/history.glsl"
+#include "/lib/utility/projection.glsl"
 #include "/lib/temporal/half_grid.glsl"
 #include "/lib/materials/gbuffer.glsl"
 #include "/lib/materials/vanilla.glsl"
@@ -12,13 +13,15 @@ layout(rgba8) uniform image2D img_gtao_odd;
 
 // RGB is a unit world-space bent normal, A is diffuse accessibility.
 // The matching previous linear depth is already in terrain TAA history.
-vec4 gtaoHistory(vec3 previous, ivec2 size, vec3 normal, vec4 current, vec2 range) {
+vec4 gtaoHistory(vec3 previous, ivec2 size, vec3 normal, vec4 current, vec2 range)
+{
     if (previous.z <= 0.0 || any(lessThan(previous.xy,vec2(0))) ||
         any(greaterThanEqual(previous.xy,vec2(1)))) return current;
     vec2 p = previous.xy*vec2(size)-0.5;
     float total = 0.0;
     vec4 sum = vec4(0);
-    for (int i=0; i<4; ++i) {
+    for (int i=0; i<4; ++i)
+    {
         ivec2 offset = ivec2(i&1,i>>1);
         ivec2 tap = ivec2(floor(p))+offset;
         if (any(lessThan(tap,ivec2(0))) || any(greaterThanEqual(tap,size))) continue;
@@ -38,20 +41,21 @@ vec4 gtaoHistory(vec3 previous, ivec2 size, vec3 normal, vec4 current, vec2 rang
     return mix(current,history,GTAO_HISTORY_WEIGHT*total*trust);
 }
 
-vec4 resolveGTAO(ivec2 pixel, ivec2 size) {
+vec4 resolveGTAO(ivec2 pixel, ivec2 size)
+{
     float depth = texelFetch(depthtex0,pixel,0).r;
     if (depth >= 1.0) return vec4(0,0,0,1);
     vec4 data = texelFetch({{RT_NORMAL}},pixel,0);
     vec3 normal = decodeSurfaceNormal(data);
     vec2 uv = (vec2(pixel)+0.5)/vec2(size);
-    vec4 view = gbufferProjectionInverse*vec4(uv*2.0-1.0,depth*2.0-1.0,1.0);
-    float z = -view.z/view.w;
+    float z = -reconstructViewPosition(gbufferProjectionInverse,uv,depth).z;
     ivec2 halfSize = textureSize({{RT_HALF}},0);
     vec2 p = halfGridPosition(uv,halfSize,size,frameCounter);
     float total = 0.0;
     vec4 sum = vec4(0);
     vec2 range = vec2(1,0);
-    for (int i=0; i<4; ++i) {
+    for (int i=0; i<4; ++i)
+    {
         ivec2 offset = ivec2(i&1,i>>1);
         ivec2 tap = clamp(ivec2(floor(p))+offset,ivec2(0),halfSize-1);
         vec4 h = texelFetch({{RT_HALF}},tap,0);

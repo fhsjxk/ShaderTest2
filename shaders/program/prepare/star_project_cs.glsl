@@ -10,7 +10,8 @@ uniform vec3 sunDirection;
 uniform float viewWidth;
 uniform float viewHeight;
 
-void main() {
+void main()
+{
     ivec2 uv = ivec2(gl_GlobalInvocationID.xy);
     vec4 color = texelFetch(starColorTex, uv, 0);
     if (color.a <= 0.0) return;
@@ -37,7 +38,8 @@ void main() {
     ivec2 first = ivec2(max(center - radius, vec2(0))) / tileSize;
     ivec2 last = ivec2(min(center + radius, screen - 1.0)) / tileSize;
     for (int y = first.y; y <= last.y; ++y)
-    for (int x = first.x; x <= last.x; ++x) {
+    for (int x = first.x; x <= last.x; ++x)
+    {
         uint link = id * 4u + uint((y-first.y)*2 + x-first.x);
         bins.links[link] = atomicExchange(bins.heads[starTileIndex(ivec2(x,y))], link);
     }

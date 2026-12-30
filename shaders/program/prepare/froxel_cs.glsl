@@ -1,5 +1,7 @@
 // SHADER_COMP
 #ifdef SHADER_COMP
+#include "/lib/atmosphere/phase.glsl"
+#include "/lib/utility/projection.glsl"
 #include "/lib/atmosphere/scattering.glsl"
 #include "/lib/atmosphere/aerial.glsl"
 #include "/lib/atmosphere/optical_path.glsl"
@@ -43,15 +45,39 @@ void storeTile(ivec2 groupOrigin, ivec2 innerSize, ivec2 local, vec4 value)
     int yB = FROXEL_PADDING - 1;
     int yT = FROXEL_PADDING + innerSize.y;
 
-    if (atLeft)   { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, c.y), value); }
-    if (atRight)  { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, c.y), value); }
-    if (atBottom) { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(c.x, yB), value); }
-    if (atTop)    { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(c.x, yT), value); }
+    if (atLeft)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, c.y), value);
+    }
+    if (atRight)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, c.y), value);
+    }
+    if (atBottom)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(c.x, yB), value);
+    }
+    if (atTop)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(c.x, yT), value);
+    }
 
-    if (atLeft && atBottom)  { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, yB), value); }
-    if (atRight && atBottom) { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, yB), value); }
-    if (atLeft && atTop)     { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, yT), value); }
-    if (atRight && atTop)    { imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, yT), value); }
+    if (atLeft && atBottom)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, yB), value);
+    }
+    if (atRight && atBottom)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, yB), value);
+    }
+    if (atLeft && atTop)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xL, yT), value);
+    }
+    if (atRight && atTop)
+    {
+        imageStore({{RT_FROXEL_IMG}}, groupOrigin + ivec2(xR, yT), value);
+    }
 }
 
 // Each column advances once. Prefix integrals are stored at the slice depths.
@@ -70,24 +96,25 @@ void main()
     vec2 uv = (vec2(cell) + 0.5) / vec2(innerSize);
 
     // View ray through the column centre, reconstructed the same way as sky_cs.
-    vec3 clipPos = vec3(uv * 2.0 - 1.0, 1.0);
-    vec3 viewPos = (gbufferProjectionInverse * vec4(clipPos, 1.0)).xyz;
-    vec3 rayDir = normalize(mat3(gbufferModelViewInverse) * viewPos);
+    vec3 rayDir = worldRayDirection(gbufferProjectionInverse,gbufferModelViewInverse,uv);
 
     float altitude = sceneAltitudeKm();
     vec3 p = vec3(0,PLANET_RADIUS_KM+altitude,0);
     vec3 sun = normalize(sunDirection);
-    vec2 phase = phasePair(rayDir,sun);
+    vec2 phase = phasePair(phaseLutTex,rayDir,sun);
     vec2 limits = sceneAirInterval(altitude,rayDir.y);
     FroxelGrid grid = froxelGrid(altitude,rayDir.y,limits);
     float start = limits.x;
     vec4 direct = vec4(0), diffuse = vec4(0), T = vec4(1);
-    for (int k=0;k<FROXEL_SLICES;++k) {
+    for (int k=0;k<FROXEL_SLICES;++k)
+    {
         float end = min(limits.x+froxelBoundaryKm(grid,k+1),limits.y);
-        if (end>start) {
+        if (end>start)
+        {
             int steps = airSegmentSteps(altitude,rayDir,start,end);
             float previous = start;
-            for (int i=1;i<=steps;++i) {
+            for (int i=1;i<=steps;++i)
+            {
                 float next = airStepBoundary(start,end,i,steps);
                 vec3 q = p+rayDir*(0.5*(previous+next));
                 integrateAir(sampler_transmit_lut,sun,phase,q,next-previous,T,direct,diffuse);

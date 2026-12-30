@@ -399,6 +399,12 @@ def main():
                 jobs.append((stage, shader, variant+' '+path.name))
             assert '{{' not in text
             jobs.append((stage,text,path.name))
+            if path.name == 'composite_a.csh':
+                fog = re.sub(r'^#define VOLUME_FOG_STEPS \d+', '#define VOLUME_FOG_STEPS 6', text, flags=re.M)
+                fog = fog.replace('//#define VOLUME_HEIGHT_FOG', '#define VOLUME_HEIGHT_FOG')
+                jobs.append((stage,fog,'volume with fog'))
+                jobs.append((stage,fog.replace('#define VOLUME_FOG_STEPS 6','#define VOLUME_FOG_STEPS 0'),'volume without shafts'))
+                jobs.append((stage,fog.replace('#define VOLUME_HEIGHT_FOG\n',''),'volume without fog'))
             if '#ifdef CLOUD_PROTOTYPE' in text:
                 clear = text.replace('#define CLOUD_PROTOTYPE','')
                 jobs.append((stage,clear,path.name+' clear'))
@@ -494,6 +500,9 @@ def main():
             assert 'sampler_opaque:' not in reflection[mode+' gbuffers_water.fsh']
         check_lighting(reflection,props)
         check_clouds(reflection,props)
+        assert 'morningFogStrength:' in reflection['volume with fog']
+        for label in ('volume without shafts', 'volume without fog', 'prepare4.csh', 'deferred2.csh', 'gbuffers_terrain.vsh'):
+            assert 'morningFogStrength:' not in reflection[label], label
         check_temporal(root,reflection,props)
         check_materials(root,reflection,props)
         check_shadows(reflection)

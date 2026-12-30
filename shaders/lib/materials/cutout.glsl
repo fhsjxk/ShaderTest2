@@ -4,7 +4,8 @@
 // Keep camera and shadow coverage identical.
 const float ALPHA_TEST_THRESHOLD = 0.52;
 
-bool failsAlphaTest(float textureAlpha) {
+bool failsAlphaTest(float textureAlpha)
+{
     return textureAlpha < ALPHA_TEST_THRESHOLD;
 }
 #endif

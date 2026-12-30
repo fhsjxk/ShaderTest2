@@ -17,6 +17,8 @@
 
 判断函数归属时看它需要什么数据。比如地表着色需要解码后的材质、法线、视线和光照，因此属于 `lib/lighting/`。读取深度、处理 TAA 偏移和解码附件属于 `lib/deferred/`。线程越界判断、分支调度和最终写回留在入口。只服务于线程组归约或阶段输出的小函数可就近保留。拆分源码不要求新增 GPU Pass。
 
+新增算法前检查已有实现。相位函数归入 `lib/atmosphere/phase.glsl`，HG 的两个方向都从散射点向外，观察射线从相机指向场景时传入 `-dot(ray, light)`。各介质保留自己的波瓣参数和混合方式。sRGB 解码与 Rec.709 亮度使用 `lib/utility/color.glsl`，屏幕逆投影使用 `lib/utility/projection.glsl`，调用方负责抖动补偿。独立参考模型允许保留原公式以便对照。
+
 ## 2. 命名与格式
 
 | 对象 | 约定 | 示例 |
@@ -28,7 +30,7 @@
 | 常量、开关和模板键 | 大写下划线，优先使用已有领域前缀 | `WATER_IOR`、`SHADOW_PCSS`、`RT_HDR` |
 | 自定义可写图及其采样器 | 相同词干的 `img_*` 与 `sampler_*`，独立输入贴图以 `Tex` 结尾 | `img_skyview`、`sampler_skyview`、`moonNormalTex` |
 
-遵循 [.editorconfig](../.editorconfig)，UTF-8、CRLF、四空格、文件末尾换行。新 GLSL 函数使用同行左花括号，二元运算与逗号留出空格。局部公式允许 `N`、`V`、`L`、`NoV`、`uv` 等通用记号。跨函数接口写清语义，如 `worldNormal`、`viewPosition`、`distanceKm`。避免用 `temp2`、`new`、`final2` 或无范围的 `common` 命名新模块。
+遵循 [.editorconfig](../.editorconfig)，UTF-8、CRLF、四空格、文件末尾换行。GLSL 统一使用 Allman 风格。函数、结构体、接口块和控制流的左花括号独占下一行，与声明或控制语句对齐。右花括号后若有 else，另起一行。空函数也展开为两行花括号，二元运算与逗号留出空格。局部公式允许 `N`、`V`、`L`、`NoV`、`uv` 等通用记号。跨函数接口写清语义，如 `worldNormal`、`viewPosition`、`distanceKm`。避免用 `temp2`、`new`、`final2` 或无范围的 `common` 命名新模块。
 
 ## 3. 资源、配置与构建
 

@@ -8,7 +8,7 @@
 #else
 #include "/lib/water/surface.glsl"
 #include "/lib/lighting/sky_sh.glsl"
-#include "/lib/lighting/material.glsl"
+#include "/lib/utility/color.glsl"
 #include "/lib/lighting/block_light.glsl"
 uniform sampler2D gtexture;
 #endif
@@ -31,20 +31,22 @@ layout(location = 0) out vec4 outColor;
 /// 水有两个渲染思路，前向渲染和延迟渲染，延迟渲染可以添加多个深度缓冲区已记录水的深度（可能会有多层水）
 /// 使用波叠加还是法线扰动还是FFT？可以使用镶嵌着色器制作几何波浪？
 
-void main() {
+void main()
+{
     // C2 is free after deferred2. Alpha zero keeps its RGB under glass.
     outWaterPath = vec4(0);
     #if TRANSPARENCY_VIEW > 0
     outColor = interfaceColor(interfaceId,gl_FrontFacing,false);
     #else
     vec3 N = normalize(worldNormal);
-    if (interfaceId != MAT_WATER) {
+    if (interfaceId != MAT_WATER)
+    {
         // Glass and unclassified translucent terrain use thin alpha layers.
         vec4 texel = texture(gtexture,textureUV);
         if (texel.a <= 0.0) discard;
         vec3 E = lightmap.y*skyDiffuseIrradiance(N)
                + vec3(blockIrradiance(lightmap.x));
-        outColor = vec4(guardHalf(linearAlbedo(texel.rgb*tint)*INV_PI*E),texel.a);
+        outColor = vec4(guardHalf(srgbToLinear(texel.rgb*tint)*INV_PI*E),texel.a);
         return;
     }
     #ifdef VERTEX_ENV_HEIGHT
@@ -52,7 +54,7 @@ void main() {
     #else
     int layer = nearestEnvironment(cameraToSurface.y);
     #endif
-    vec3 water = shadeWater(ivec2(gl_FragCoord.xy),cameraToSurface,N,tint,layer,outWaterPath);
+    vec3 water = shadeWater(ivec2(gl_FragCoord.xy),cameraToSurface,N,tint,layer,lightmap.y,outWaterPath);
     // Already includes transmitted opaque light. Do not blend it a second time.
     outColor = vec4(guardHalf(water),1.0);
     #endif
@@ -74,7 +76,8 @@ out vec2 lightmap;
 out float heightScore;
 #endif
 
-void main() {
+void main()
+{
     gl_Position = gl_ProjectionMatrix * (gl_ModelViewMatrix * gl_Vertex);
     interfaceId = int(mc_Entity.x);
     tint = gl_Color.rgb;

@@ -1,3 +1,5 @@
+#ifndef ATMOSPHERE_REFERENCE_BRUNETON2008
+#define ATMOSPHERE_REFERENCE_BRUNETON2008
 // ══════════════════════════════════════════════════════════════
 // ══════ TEST ONLY: Bruneton & Neyret 2008, brute force ══════
 // ══════════════════════════════════════════════════════════════
@@ -124,3 +126,4 @@ vec3 bn08Inscattering(vec3 sunDirection, vec3 viewDirection, float altitude)
     // `.rgb` keeps this valid for both the RGB (vec3) and spectral (vec4) builds.
     return SUN_IRRADIANCE.rgb * L;
 }
+#endif

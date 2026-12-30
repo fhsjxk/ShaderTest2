@@ -8,7 +8,8 @@ out vec2 lightmap;
 out vec3 worldNormal;
 out vec3 viewPosition;
 
-void main() {
+void main()
+{
     vec4 view = gl_ModelViewMatrix * gl_Vertex;
     gl_Position = gl_ProjectionMatrix * view;
     viewPosition = view.xyz;
@@ -38,7 +39,8 @@ uniform vec4 entityColor;
 #endif
 #endif
 
-void main() {
+void main()
+{
     vec4 base = texture(gtexture,textureUV)*vertexTint;
     if (base.a <= 0.0) discard;
     #if TRANSPARENCY_VIEW > 0

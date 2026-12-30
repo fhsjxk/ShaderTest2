@@ -3,7 +3,8 @@
 #include "/lib/celestial/moon.glsl"
 uniform sampler2D {{RT_CELESTIAL}};
 
-vec3 lunarBackground(vec3 ray, vec3 moon, vec4 trans, vec3 background) {
+vec3 lunarBackground(vec3 ray, vec3 moon, vec4 trans, vec3 background)
+{
     if (dot(ray,moon) <= 0.0) return background;
     vec3 offset = cross(ray,moon)/MOON_SIN_RADIUS;
     if (dot(offset,offset) >= 1.0) return background;

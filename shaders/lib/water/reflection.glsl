@@ -13,7 +13,8 @@ uniform sampler2D sampler_skyview;
 uniform sampler2D sampler_transmit_lut;
 #include "/lib/universal/buffers.glsl"
 
-vec3 reflectedSky(vec3 ray, int layer) {
+vec3 reflectedSky(vec3 ray, int layer)
+{
     if (ray.y < 0.0) layer = 1;
     vec3 sun = frameBlock.sunDirection.xyz;
     float h = layer == 0 ? MIN_ALTITUDE_KM : frameBlock.sunDirection.w;
@@ -34,13 +35,15 @@ uniform mat4 gbufferProjection;
 
 // March from the interface in camera-relative metres. Compare radial ranges,
 // rejecting discontinuities larger than a step and all sky samples.
-vec4 traceWaterReflection(sampler2D scene, vec3 origin, vec3 ray) {
+vec4 traceWaterReflection(sampler2D scene, vec3 origin, vec3 ray)
+{
     mat3 toView = mat3(gbufferModelView);
     vec3 start = toView*origin;
     vec3 direction = toView*ray;
     float stepM = 0.08;
     float t = 0.0;
-    for (int i=0; i<24; ++i) {
+    for (int i=0; i<24; ++i)
+    {
         t += stepM;
         vec3 point = start + direction*t;
         vec4 clip = gbufferProjection*vec4(point,1.0);

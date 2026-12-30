@@ -4,7 +4,8 @@
 
 // User calibration at maximum block light. The lightmap has no SI unit.
 
-float blockIrradiance(float level) {
+float blockIrradiance(float level)
+{
     return luxToUnits(BLOCK_LIGHT_LUX) * level;
 }
 #endif

@@ -4,13 +4,15 @@
 
 // Reject disoccluded pixels before filtering. A single interpolated depth
 // could turn a foreground and background pair into a false match.
-vec4 gatherHistory(vec3 previous, ivec2 size) {
+vec4 gatherHistory(vec3 previous, ivec2 size)
+{
     vec2 pos = previous.xy * vec2(size) - 0.5;
     vec2 f = fract(pos);
     vec3 sum = vec3(0);
     float weight = 0.0;
     float tolerance = max(0.025, previous.z * 0.008);
-    for (int i=0; i<4; ++i) {
+    for (int i=0; i<4; ++i)
+    {
         ivec2 offset = ivec2(i&1, i>>1);
         ivec2 pixel = ivec2(floor(pos)) + offset;
         if (any(lessThan(pixel,ivec2(0))) || any(greaterThanEqual(pixel,size))) continue;
@@ -24,23 +26,28 @@ vec4 gatherHistory(vec3 previous, ivec2 size) {
     return vec4(sum / max(weight,EPS),weight);
 }
 
-vec3 toYCoCg(vec3 rgb) {
+vec3 toYCoCg(vec3 rgb)
+{
     return vec3(dot(rgb,vec3(0.25,0.5,0.25)), 0.5*(rgb.r-rgb.b),
                 0.5*rgb.g - 0.25*(rgb.r+rgb.b));
 }
 
-vec3 fromYCoCg(vec3 c) {
+vec3 fromYCoCg(vec3 c)
+{
     return vec3(c.x-c.z+c.y,c.x+c.z,c.x-c.z-c.y);
 }
 
 // Clip toward the centre of the local colour box to preserve the direction
 // of colour differences. Intersect the range with a variance bound so a
 // bright outlier in a neighbouring pixel cannot keep a long highlight trail.
-vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size) {
+vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size)
+{
     vec3 lo = centre, hi = centre;
     vec3 sum = centre, squareSum = centre*centre;
-    for (int y=-1; y<=1; ++y) {
-        for (int x=-1; x<=1; ++x) {
+    for (int y=-1; y<=1; ++y)
+    {
+        for (int x=-1; x<=1; ++x)
+        {
             if (x == 0 && y == 0) continue;
             ivec2 tap = clamp(pixel+ivec2(x,y),ivec2(0),size-1);
             vec3 c = toYCoCg(texelFetch({{RT_HDR}},tap,0).rgb);
@@ -60,7 +67,8 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size) {
     return mid + delta / max(1.0,max(ratio.x,max(ratio.y,ratio.z)));
 }
 
-vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity) {
+vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity)
+{
     velocity = vec2(HALF_MAX);
     if (current.a <= 0.0 || frameBlock.temporal.z < 0.5) return current.rgb;
     vec2 uv = (vec2(pixel)+0.5)/vec2(size);

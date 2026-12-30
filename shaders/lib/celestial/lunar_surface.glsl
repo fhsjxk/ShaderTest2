@@ -1,16 +1,19 @@
 #ifndef CELESTIAL_LUNAR_SURFACE
 #define CELESTIAL_LUNAR_SURFACE
 #include "/lib/celestial/moon.glsl"
+#include "/lib/utility/color.glsl"
 uniform sampler2D moonAlbedoTex;
 uniform sampler2D moonNormalTex;
 
 // The supplied object-space normal map is non-linear. Median channel codes
 // measured against the projected sphere at component steps of 0.1.
-float lunarComponent(float code) {
+float lunarComponent(float code)
+{
     const float knots[21] = float[21](0,6,19,34,51,67,83,99,112,125,137,
                                       147,157,165,173,180,186,192,197,202,206);
     int lo = 0, hi = 20;
-    while (hi-lo > 1) {
+    while (hi-lo > 1)
+    {
         int mid = (lo+hi)/2;
         if (code < knots[mid]) hi = mid;
         else lo = mid;
@@ -20,7 +23,8 @@ float lunarComponent(float code) {
 
 // Simplified Oren-Nayar. The tangent-plane projection cancels the
 // sine factors in the relative azimuth term.
-vec3 lunarSurface(vec2 p, mat3 discToWorld, vec3 V, vec3 sun) {
+vec3 lunarSurface(vec2 p, mat3 discToWorld, vec3 V, vec3 sun)
+{
     vec2 uv = vec2(p.x,-p.y)*0.5+0.5;
     vec3 c = textureLod(moonNormalTex,uv,0.0).rgb*255.0;
     vec3 localN = vec3(lunarComponent(c.r),lunarComponent(c.g),lunarComponent(c.b));
@@ -34,7 +38,7 @@ vec3 lunarSurface(vec2 p, mat3 discToWorld, vec3 V, vec3 sun) {
     float projected = max(dot(sun,V)-nl*nv,0.0);
     float diffuse = nl*(A+B*projected/max(nl,nv))*INV_PI;
     vec3 srgb = textureLod(moonAlbedoTex,uv,0.0).rgb;
-    vec3 albedo = mix(pow((srgb+0.055)/1.055,vec3(2.4)),srgb/12.92,lessThanEqual(srgb,vec3(0.04045)));
+    vec3 albedo = srgbToLinear(srgb);
     // Mean linear Y of the supplied disc. At opposition the projected
     // mean of the Oren-Nayar angular factor is 2A/3 + B/2.
     const float meanY = 0.2967;

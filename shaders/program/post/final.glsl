@@ -45,7 +45,8 @@ void main()
     vec3 exposed = sceneTexel(pixelCoordinate) * exposureBlock.exposure;
     vec4 bloom = texture({{RT_HALF}}, texcoord);
     vec3 hdr = combineBloom(exposed, bloom);
-    if (SUN_FLARE_GAIN > 0.0) {
+    if (SUN_FLARE_GAIN > 0.0)
+    {
         vec2 size = vec2(sceneSize());
         vec3 ghosts = textureLod({{RT_GHOSTS}},texcoord,0.0).rgb;
         hdr += (solarHalo(texcoord,size.x/size.y)+ghosts)*exposureBlock.exposure;

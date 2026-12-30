@@ -5,7 +5,8 @@
 
 // Temporary Gerstner normals only. Integer cycles per 64 m keep the
 // pattern anchored across camera rebases. Long swells travel mostly +X.
-vec3 prototypeWaveNormal(vec3 position, vec3 normal) {
+vec3 prototypeWaveNormal(vec3 position, vec3 normal)
+{
     const vec2 cycles[16] = vec2[16](
         vec2(8,3),    vec2(11,-2),  vec2(10,10),  vec2(17,5),
         vec2(19,-11), vec2(14,23),  vec2(33,8),   vec2(38,-20),
@@ -18,7 +19,8 @@ vec3 prototypeWaveNormal(vec3 position, vec3 normal) {
     if (mask == 0.0) return normal;
     vec2 slope = vec2(0);
     mat2 horizontal = mat2(1);
-    for (int i = 0; i < 12; ++i) {
+    for (int i = 0; i < 12; ++i)
+    {
         vec2 k = cycles[i] * (2.0*PI/64.0);
         float frequency = length(k);
         vec2 direction = k/frequency;

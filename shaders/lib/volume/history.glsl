@@ -10,17 +10,22 @@ layout(rgba16f) uniform image2D img_volume_odd;
 layout(rg16f) uniform image2D img_guide_even;
 layout(rg16f) uniform image2D img_guide_odd;
 
-void saveVolume(ivec2 pixel, vec4 signal, vec2 guide) {
-    if ((frameCounter & 1) == 0) {
+void saveVolume(ivec2 pixel, vec4 signal, vec2 guide)
+{
+    if ((frameCounter & 1) == 0)
+    {
         imageStore(img_volume_even,pixel,signal);
         imageStore(img_guide_even,pixel,vec4(guide,0,0));
-    } else {
+    }
+    else
+    {
         imageStore(img_volume_odd,pixel,signal);
         imageStore(img_guide_odd,pixel,vec4(guide,0,0));
     }
 }
 
-vec4 accumulateVolume(vec2 uv, ivec2 size, VolumeEstimate current) {
+vec4 accumulateVolume(vec2 uv, ivec2 size, VolumeEstimate current)
+{
     vec2 guide = current.guide;
     if (frameBlock.temporal.z < 0.5 || guide.y == 0.0 || VOLUME_HISTORY_WEIGHT <= 0.0)
         return current.signal;
@@ -34,7 +39,8 @@ vec4 accumulateVolume(vec2 uv, ivec2 size, VolumeEstimate current) {
     if (clip.w <= 0.0 || any(greaterThanEqual(abs(clip.xy),vec2(clip.w)))) return current.signal;
     vec2 pos = (0.5*clip.xy/clip.w+0.5)*vec2(size)-0.5;
     float boundary = guide.x;
-    if (boundary != 0.0) {
+    if (boundary != 0.0)
+    {
         vec3 oldEnd = (frameBlock.previousViewFromView * vec4(ray*abs(boundary),1.0)).xyz;
         boundary = sign(boundary)*length(oldEnd);
     }
@@ -42,7 +48,8 @@ vec4 accumulateVolume(vec2 uv, ivec2 size, VolumeEstimate current) {
     vec4 sum = vec4(0);
     float total = 0.0;
     bool even = (frameCounter & 1) == 0;
-    for (int i=0; i<4; ++i) {
+    for (int i=0; i<4; ++i)
+    {
         ivec2 offset = ivec2(i&1,i>>1);
         ivec2 tap = ivec2(floor(pos))+offset;
         if (any(lessThan(tap,ivec2(0))) || any(greaterThanEqual(tap,size))) continue;

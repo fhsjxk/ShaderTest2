@@ -6,7 +6,8 @@
 
 #include "/lib/water/depth.glsl"
 vec3 waterSegment(vec3 start, vec3 ray, float metres, float surfaceY,
-                  vec3 absorption, vec3 background, vec3 direct) {
+                  vec3 absorption, vec3 background, vec3 direct)
+{
     if (metres <= 0.0) return background;
     vec3 L = frameBlock.directDirection.xyz;
     vec3 light = waterLightDirection(L);

@@ -6,6 +6,7 @@
 #ifndef ATMOSPHERE_CONSTANTS
 #define ATMOSPHERE_CONSTANTS
 #include "/lib/prelude.glsl"
+#include "/lib/utility/color.glsl"
 #include "/lib/atmosphere/data.glsl"
 const float PLANET_RADIUS_KM = 6360.0;
 const float ATMOSPHERE_THICKNESS_KM = 84.852;
@@ -16,7 +17,8 @@ const float SUN_ANGULAR_RADIUS_RAD = 0.00465;
 const float SUN_ILLUMINANCE_LUX = 130000.0;
 const vec3 SUN_IRRADIANCE = vec3(SUN_ILLUMINANCE_LUX / NITS_PER_UNIT);
 uniform float eyeAltitude;
-float cameraAltitudeKm() {
+float cameraAltitudeKm()
+{
     return max((eyeAltitude - float(ATM_SEA_LEVEL)) * ATM_KM_PER_BLOCK, MIN_ALTITUDE_KM);
 }
 
@@ -34,15 +36,23 @@ const mat4x3 SPECTRAL_TO_RGB = mat4x3(
     8.572844237945445, -11.103384660054624, 117.47585277566478
 );
 const vec3 SOLAR_RGB = SPECTRAL_TO_RGB * SOLAR_SAMPLES;
-vec3 projectLight(vec4 value) {
+vec3 projectLight(vec4 value)
+{
     return max((SPECTRAL_TO_RGB * (value * SOLAR_SAMPLES)) /
-               dot(SOLAR_RGB,vec3(0.2126,0.7152,0.0722)),vec3(0));
+               getBrightness(SOLAR_RGB),vec3(0));
 }
-vec3 projectTransmission(vec4 value) {
+vec3 projectTransmission(vec4 value)
+{
     return clamp((SPECTRAL_TO_RGB * (value * SOLAR_SAMPLES)) / SOLAR_RGB,0.0,1.0);
 }
 #else
-vec3 projectLight(vec4 value) { return value.rgb; }
-vec3 projectTransmission(vec4 value) { return value.rgb; }
+vec3 projectLight(vec4 value)
+{
+    return value.rgb;
+}
+vec3 projectTransmission(vec4 value)
+{
+    return value.rgb;
+}
 #endif
 #endif

@@ -11,7 +11,8 @@ layout(rgba16f) uniform writeonly image2D {{RT_SKY_SPECULAR_IMG}};
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 const ivec3 workGroups = ivec3(9,60,1);
 
-void main() {
+void main()
+{
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int altitudeLayer = pixel.y < SPEC_LAYERS*SPEC_SEA_SIDE ? 0 : 1;
     int side = altitudeLayer == 0 ? SPEC_SEA_SIDE : SPEC_SIZE.x;
@@ -28,7 +29,8 @@ void main() {
     vec3 sum = vec3(0);
     float weight = 0.0;
     const int SAMPLES = 64;
-    for (int i=0; i<SAMPLES; ++i) {
+    for (int i=0; i<SAMPLES; ++i)
+    {
         vec2 xi = hammersley2D(i,SAMPLES);
         // With V=N=R, only NoH^2 > 1/2 can reflect above the tangent plane.
         xi.x /= 1.0 + alpha2;

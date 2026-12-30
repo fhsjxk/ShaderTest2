@@ -52,7 +52,8 @@ vec3 gt7(vec3 c)
 
 // Linear to 0.75. The shoulder matches both value and slope at the join.
 // One scale for all three channels preserves RGB ratios even in highlights.
-vec3 neutralShoulder(vec3 c) {
+vec3 neutralShoulder(vec3 c)
+{
     const float knee = 0.75;
     float peak = max(c.r, max(c.g, c.b));
     if (peak <= knee) return c;
@@ -61,16 +62,19 @@ vec3 neutralShoulder(vec3 c) {
     return c * (mapped / peak);
 }
 
-vec3 encodeSDR(vec3 hdr) {
+vec3 encodeSDR(vec3 hdr)
+{
     vec3 c = max(hdr, vec3(0.0));
-    #if TONEMAP_OPERATOR == 3
+    #if TONEMAP_OPERATOR == 4
     vec3 mapped = neutralShoulder(c);
-    #elif TONEMAP_OPERATOR == 2
+    #elif TONEMAP_OPERATOR == 3
     vec3 mapped = gt7(c);
+    #elif TONEMAP_OPERATOR == 2
+    vec3 mapped = aces(c * 0.7);
     #elif TONEMAP_OPERATOR == 1
     vec3 mapped = mine(c);
-    #else
-    vec3 mapped = aces(c);
+    #elif TONEMAP_OPERATOR == 0
+    vec3 mapped = c;
     #endif
     return pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / TONEMAP_GAMMA));
 }

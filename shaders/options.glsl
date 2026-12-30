@@ -84,6 +84,7 @@
 #define CLOUD_BASE_M 512.0 // [128.0 256.0 512.0 750.0 1000.0 1350.0 1600.0 2000.0 2500.0]
 // Shared volume transport. Distances are in world metres.
 #define VOLUME_FOG_STEPS 6 // [0 4 6 8 12]
+#define VOLUME_HEIGHT_FOG
 #define VOLUME_WATER_STEPS 8 // [4 6 8 12 16]
 #define VOLUME_HISTORY_WEIGHT 0.85 // [0.0 0.5 0.7 0.8 0.85 0.9 0.95]
 #define CLOUD_STEPS 40 // [20 28 40 56 72]
@@ -124,7 +125,7 @@
 #define FAKE_GI_SATURATION 0.05 // [0.0 0.05 0.1 0.2 0.4]
 
 // SDR curves: ACES fit, GT7, linear midtones with a hue-preserving shoulder.
-#define TONEMAP_OPERATOR 1 // [0 1 2 3]
+#define TONEMAP_OPERATOR 1 // [0 1 2 3 4]
 
 // Water. Reference path length in world metres, independent of ATM_SCALE.
 #define WATER_WAVE_PROTOTYPE

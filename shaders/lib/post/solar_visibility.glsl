@@ -15,7 +15,8 @@ uniform sampler2D sampler_transmit_lut;
 uniform sampler2D {{RT_HALF}};
 #endif
 
-vec3 sampleSolarDisc(vec2 p) {
+vec3 sampleSolarDisc(vec2 p)
+{
     vec3 sun = normalize(sunPosition);
     if (sun.z >= SUN_SIN_RADIUS) return vec3(0);
     vec3 axis = abs(sun.y) < 0.99 ? vec3(0,1,0) : vec3(1,0,0);

@@ -4,11 +4,11 @@
 #ifndef ATMOSPHERE_PHASE
 #define ATMOSPHERE_PHASE
 #include "/lib/atmosphere/constants.glsl"
-uniform sampler2D phaseLutTex;
 
 // The effective phase already includes fixed-path aerosol scattering orders.
 // Do not divide by 4 pi or apply an additional gain to either medium.
-float aerosolPhase(vec3 viewDir, vec3 sunDir) {
+float aerosolPhase(sampler2D phaseLutTex, vec3 viewDir, vec3 sunDir)
+{
     int last = textureSize(phaseLutTex,0).x-1;
     float x = float(last) * sqrt(clamp(0.5*length(viewDir-sunDir),0.0,1.0));
     int i = min(last-1,int(x));
@@ -20,8 +20,22 @@ float aerosolPhase(vec3 viewDir, vec3 sunDir) {
     return mix(p.b,p.a,0.5*c-1.0);
 }
 
-vec2 phasePair(vec3 viewDir, vec3 sunDir) {
-    float mu = dot(viewDir,sunDir);
-    return vec2(3.0/(16.0*PI)*(1.0+mu*mu),aerosolPhase(viewDir,sunDir));
+// Both directions point away from the scattering point. For g > 0,
+// forward scattering peaks at cosTheta = -1 (toward the light on screen).
+float hgPhase(float cosTheta, float g)
+{
+    float g2 = g * g;
+    float denom = 1.0 + g2 + 2.0 * g * clamp(cosTheta,-1.0,1.0);
+    return INV_4PI * (1.0 - g2) / (denom * sqrt(denom));
+}
+
+float rayleighPhase(float cosTheta)
+{
+    return (3.0 / (16.0 * PI)) * (1.0 + cosTheta * cosTheta);
+}
+
+vec2 phasePair(sampler2D phaseLutTex, vec3 viewDir, vec3 sunDir)
+{
+    return vec2(rayleighPhase(dot(viewDir,sunDir)),aerosolPhase(phaseLutTex,viewDir,sunDir));
 }
 #endif

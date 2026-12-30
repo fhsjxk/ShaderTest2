@@ -19,22 +19,22 @@
 
 ## shaders/lib/lighting/surface.glsl
 
-- [L42](../shaders/lib/lighting/surface.glsl#L42) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
-- [L44](../shaders/lib/lighting/surface.glsl#L44)　这些中文注释仅作开发的临时注释，最终构建不需要
-- [L58](../shaders/lib/lighting/surface.glsl#L58) · `block`　方块光照也是临时的
-- [L64](../shaders/lib/lighting/surface.glsl#L64) · 已完成　临时的值，后面使用球谐光或者ibl代替
-- [L82](../shaders/lib/lighting/surface.glsl#L82)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
-- [L89](../shaders/lib/lighting/surface.glsl#L89) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L90](../shaders/lib/lighting/surface.glsl#L90) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L91](../shaders/lib/lighting/surface.glsl#L91) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L92](../shaders/lib/lighting/surface.glsl#L92) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L93](../shaders/lib/lighting/surface.glsl#L93) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L96](../shaders/lib/lighting/surface.glsl#L96) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
+- [L45](../shaders/lib/lighting/surface.glsl#L45) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
+- [L47](../shaders/lib/lighting/surface.glsl#L47)　这些中文注释仅作开发的临时注释，最终构建不需要
+- [L62](../shaders/lib/lighting/surface.glsl#L62) · `block`　方块光照也是临时的
+- [L69](../shaders/lib/lighting/surface.glsl#L69) · 已完成　临时的值，后面使用球谐光或者ibl代替
+- [L88](../shaders/lib/lighting/surface.glsl#L88)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
+- [L95](../shaders/lib/lighting/surface.glsl#L95) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L96](../shaders/lib/lighting/surface.glsl#L96) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L97](../shaders/lib/lighting/surface.glsl#L97) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 - [L98](../shaders/lib/lighting/surface.glsl#L98) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 - [L99](../shaders/lib/lighting/surface.glsl#L99) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L100](../shaders/lib/lighting/surface.glsl#L100) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L101](../shaders/lib/lighting/surface.glsl#L101) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L102](../shaders/lib/lighting/surface.glsl#L102) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L102](../shaders/lib/lighting/surface.glsl#L102) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
+- [L104](../shaders/lib/lighting/surface.glsl#L104) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L105](../shaders/lib/lighting/surface.glsl#L105) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L106](../shaders/lib/lighting/surface.glsl#L106) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L107](../shaders/lib/lighting/surface.glsl#L107) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L108](../shaders/lib/lighting/surface.glsl#L108) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 
 ## shaders/lib/materials/vanilla.glsl
 
@@ -54,25 +54,25 @@
 
 ## shaders/program/deferred/lighting_cs.glsl
 
-- [L48](../shaders/program/deferred/lighting_cs.glsl#L48) · 已完成　注意很多值都可以从vs/ps等转移到cpu端计算的uniform比如sunDirection，尽量这么做以优化性能
-- [L49](../shaders/program/deferred/lighting_cs.glsl#L49)　仓库里有两个iris文档，其中一个似乎较老，有不适用的，发现后记录下来
-- [L51](../shaders/program/deferred/lighting_cs.glsl#L51) · 已完成　星星渲染实际早已实现，下一步迭代到对话中的优化方法渲染
-- [L54](../shaders/program/deferred/lighting_cs.glsl#L54) · 已完成　TODO: TAA，此处只是记录，不代表在这个pass中
-- [L56](../shaders/program/deferred/lighting_cs.glsl#L56) · 已完成　TODO: 草地（不是草本身，是草方块的草即草方块顶面）会有高光的backscatter，后期需要实现
-- [L57](../shaders/program/deferred/lighting_cs.glsl#L57) · 已实现 GS 太阳鬼影精灵，连续光晕保留在 final　TODO: 使用GS生成精灵来渲染的镜头光晕，这包含在那份对话中
-- [L59](../shaders/program/deferred/lighting_cs.glsl#L59) · 已完成　TODO: 使用orennayar渲染的月亮，月亮贴图和法线贴图在资源中
-- [L61](../shaders/program/deferred/lighting_cs.glsl#L61) · 已完成　TODO: 下雨的积水动画，法线贴图在资源中
-- [L62](../shaders/program/deferred/lighting_cs.glsl#L62)　TODO: shaders\textures\projects有各种设想
-- [L64](../shaders/program/deferred/lighting_cs.glsl#L64) · 已完成　TODO: GTAO
-- [L65](../shaders/program/deferred/lighting_cs.glsl#L65)　TODO: 这些TODO不一定是对于这个文件的
-- [L66](../shaders/program/deferred/lighting_cs.glsl#L66)　TODO: 没有且不会有正经的光线追踪，但是会作为各类光线追踪模组的shaderpack发布
-- [L67](../shaders/program/deferred/lighting_cs.glsl#L67)　TODO: floodfill或其它算法再光线步进做的体素体积光，给光源用，太阳的用光线步进和shadowmap，体素信息要从shadow pass获取
-- [L69](../shaders/program/deferred/lighting_cs.glsl#L69) · 已完成　TODO: 体积云之类的体积光照得半分辨率甚至更底，然后深度感知上采样，或者用可变速率渲染，需要taa
-- [L70](../shaders/program/deferred/lighting_cs.glsl#L70)　TODO: 延迟pass里的天空渲染也是在地平线处有Aliasing，可以使用可变速率渲染
-- [L71](../shaders/program/deferred/lighting_cs.glsl#L71) · 已完成　TODO: 需要在某个文件中暴露各种噪声算法
-- [L72](../shaders/program/deferred/lighting_cs.glsl#L72)　TODO: 高频法线贴图导致bloom闪烁的可能，有现有解决方法（过滤？）
-- [L73](../shaders/program/deferred/lighting_cs.glsl#L73)　TODO: 可以提高skyview的分辨率，减低spp然后通过时域计算补充
-- [L74](../shaders/program/deferred/lighting_cs.glsl#L74)　TODO: 水：低画质用法线扰动，中画质波叠加，高画质FFT？
+- [L57](../shaders/program/deferred/lighting_cs.glsl#L57) · 已完成　注意很多值都可以从vs/ps等转移到cpu端计算的uniform比如sunDirection，尽量这么做以优化性能
+- [L58](../shaders/program/deferred/lighting_cs.glsl#L58)　仓库里有两个iris文档，其中一个似乎较老，有不适用的，发现后记录下来
+- [L60](../shaders/program/deferred/lighting_cs.glsl#L60) · 已完成　星星渲染实际早已实现，下一步迭代到对话中的优化方法渲染
+- [L63](../shaders/program/deferred/lighting_cs.glsl#L63) · 已完成　TODO: TAA，此处只是记录，不代表在这个pass中
+- [L65](../shaders/program/deferred/lighting_cs.glsl#L65) · 已完成　TODO: 草地（不是草本身，是草方块的草即草方块顶面）会有高光的backscatter，后期需要实现
+- [L66](../shaders/program/deferred/lighting_cs.glsl#L66) · 已实现 GS 太阳鬼影精灵，连续光晕保留在 final　TODO: 使用GS生成精灵来渲染的镜头光晕，这包含在那份对话中
+- [L68](../shaders/program/deferred/lighting_cs.glsl#L68) · 已完成　TODO: 使用orennayar渲染的月亮，月亮贴图和法线贴图在资源中
+- [L70](../shaders/program/deferred/lighting_cs.glsl#L70) · 已完成　TODO: 下雨的积水动画，法线贴图在资源中
+- [L71](../shaders/program/deferred/lighting_cs.glsl#L71)　TODO: shaders\textures\projects有各种设想
+- [L73](../shaders/program/deferred/lighting_cs.glsl#L73) · 已完成　TODO: GTAO
+- [L74](../shaders/program/deferred/lighting_cs.glsl#L74)　TODO: 这些TODO不一定是对于这个文件的
+- [L75](../shaders/program/deferred/lighting_cs.glsl#L75)　TODO: 没有且不会有正经的光线追踪，但是会作为各类光线追踪模组的shaderpack发布
+- [L76](../shaders/program/deferred/lighting_cs.glsl#L76)　TODO: floodfill或其它算法再光线步进做的体素体积光，给光源用，太阳的用光线步进和shadowmap，体素信息要从shadow pass获取
+- [L78](../shaders/program/deferred/lighting_cs.glsl#L78) · 已完成　TODO: 体积云之类的体积光照得半分辨率甚至更底，然后深度感知上采样，或者用可变速率渲染，需要taa
+- [L79](../shaders/program/deferred/lighting_cs.glsl#L79)　TODO: 延迟pass里的天空渲染也是在地平线处有Aliasing，可以使用可变速率渲染
+- [L80](../shaders/program/deferred/lighting_cs.glsl#L80) · 已完成　TODO: 需要在某个文件中暴露各种噪声算法
+- [L81](../shaders/program/deferred/lighting_cs.glsl#L81)　TODO: 高频法线贴图导致bloom闪烁的可能，有现有解决方法（过滤？）
+- [L82](../shaders/program/deferred/lighting_cs.glsl#L82)　TODO: 可以提高skyview的分辨率，减低spp然后通过时域计算补充
+- [L83](../shaders/program/deferred/lighting_cs.glsl#L83)　TODO: 水：低画质用法线扰动，中画质波叠加，高画质FFT？
 
 ## shaders/program/gbuffers/common.glsl
 

@@ -3,7 +3,8 @@
 #include "/lib/prelude.glsl"
 #include "/lib/utility/color.glsl"
 
-vec3 bloomTap(sampler2D source, vec2 texel, vec2 uv) {
+vec3 bloomTap(sampler2D source, vec2 texel, vec2 uv)
+{
     vec2 border = 0.5 * texel;
     return textureLod(source, clamp(uv, border, 1.0 - border), 0.0).rgb;
 }
@@ -33,7 +34,8 @@ vec3 downsample13(sampler2D source, vec2 uv, vec2 texel)
 }
 
 // Apply the threshold once, in exposed linear space.
-vec3 bloomPrefilter(vec3 color) {
+vec3 bloomPrefilter(vec3 color)
+{
     if (BLOOM_THRESHOLD <= 0.0) return color;
     float brightness = getBrightness(color);
     float width = BLOOM_THRESHOLD * BLOOM_THRESHOLD_SMOOTH;
@@ -41,7 +43,8 @@ vec3 bloomPrefilter(vec3 color) {
     return color * smoothstep(BLOOM_THRESHOLD - width, BLOOM_THRESHOLD, brightness);
 }
 
-vec3 combineBloom(vec3 exposed, vec4 pyramid) {
+vec3 combineBloom(vec3 exposed, vec4 pyramid)
+{
     #if BLOOM_MODE == 1
     return exposed + pyramid.rgb * (pyramid.a * BLOOM_STRENGTH);
     #else
@@ -49,7 +52,8 @@ vec3 combineBloom(vec3 exposed, vec4 pyramid) {
     #endif
 }
 
-vec4 upsampleTent(sampler2D source, vec2 uv, vec2 texel) {
+vec4 upsampleTent(sampler2D source, vec2 uv, vec2 texel)
+{
     // 3x3 tent: weights 1-2-1 per axis, normalised by 16. BLOOM_SPREAD widens
     // the taps so the cascade reaches far enough across the screen; the source
     // levels are already blurred, so the bilinear filter fills the gaps.

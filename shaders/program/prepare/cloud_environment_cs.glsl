@@ -11,7 +11,8 @@ layout(rgba16f) uniform writeonly image2D {{RT_CLOUD_ENV_IMG}};
 layout(r16f) uniform writeonly image2D {{RT_CLOUD_SHADOW_IMG}};
 const ivec3 workGroups = ivec3(24,24,1);
 
-void main() {
+void main()
+{
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     vec2 shadowUV = (vec2(pixel)+0.5)/vec2({{RT_CLOUD_SHADOW_SIZE_X}},{{RT_CLOUD_SHADOW_SIZE_Y}});
     vec3 light = normalize(mat3(gbufferModelViewInverse) * shadowLightPosition);
@@ -41,5 +42,7 @@ void main() {
 }
 #else
 const ivec3 workGroups = ivec3(1,1,1);
-void main() {}
+void main()
+{
+}
 #endif

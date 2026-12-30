@@ -22,7 +22,8 @@ const int REDUCE_GROUP = int(gl_WorkGroupSize.x);
 void main()
 {
     int tid = int(gl_LocalInvocationID.x);
-    if (EXPOSURE_ADAPT_STRENGTH == 0.0) {
+    if (EXPOSURE_ADAPT_STRENGTH == 0.0)
+    {
         if (tid == 0) exposureBlock.exposure = exp2(EXPOSURE_EV);
         return;
     }

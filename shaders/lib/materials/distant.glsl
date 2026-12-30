@@ -3,7 +3,8 @@
 #include "/lib/materials/vanilla.glsl"
 
 // DH exposes broad classes, not the block.properties IDs of vanilla chunks.
-int distantMaterial(int category, vec3 normal) {
+int distantMaterial(int category, vec3 normal)
+{
     #ifdef DISTANT_HORIZONS
     if (category == DH_BLOCK_GRASS) return terrainMaterial(MAT_GRASS,normal);
     if (category == DH_BLOCK_LEAVES) return MAT_FOLIAGE;

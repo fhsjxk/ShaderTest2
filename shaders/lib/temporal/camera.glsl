@@ -17,7 +17,8 @@ uniform mat4 gbufferPreviousProjection;
 
 #include "/lib/utility/sampling.glsl"
 // Called once by prepare5, before replacing the previous light direction.
-void prepareTemporalCamera(mat4 inverseView, vec3 sun) {
+void prepareTemporalCamera(mat4 inverseView, vec3 sun)
+{
     ivec2 size = ivec2(viewWidth,viewHeight);
     int mode = 2 * isEyeInWater + int(firstPersonCamera);
     // Subtract integer origins first. A camera near the world border still

@@ -6,7 +6,8 @@ layout(rgba16f) uniform writeonly image2D img_skyview;
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 const ivec3 workGroups = {{IMG_SKYVIEW_WORKGROUPS}};
 
-void main() {
+void main()
+{
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     int layer = pixel.y / SKY_SIZE.y;
     float h = skyAltitudeKm(layer);

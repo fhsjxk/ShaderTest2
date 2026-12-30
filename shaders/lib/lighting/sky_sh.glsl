@@ -4,7 +4,8 @@
 
 // Real spherical harmonics through degree two. Y is world up. The squared
 // normalization of each polynomial is folded into the projection below.
-void skyBasis(vec3 v, out float b[9]) {
+void skyBasis(vec3 v, out float b[9])
+{
     b[0] = 1.0;
     b[1] = v.x;
     b[2] = v.y;
@@ -23,11 +24,18 @@ const float SKY_COSINE_WEIGHTS[9] = float[9](
     15.0/16.0, 15.0/16.0, 15.0/16.0, 15.0/64.0, 5.0/64.0
 );
 
-vec3 skyDiffuseIrradiance(vec3 normal) {
+vec3 skyDiffuseIrradiance(vec3 normal)
+{
     float b[9];
     skyBasis(normal,b);
     vec3 E = vec3(0);
     for (int i=0; i<9; ++i) E += frameBlock.skySH[i].rgb*b[i];
     return max(E,vec3(0)); // Suppress negative lobes after reconstruction only.
+}
+
+// Approximate the full-sphere mean with a uniform upper sky and black ground.
+vec3 meanSkyRadiance()
+{
+    return skyDiffuseIrradiance(vec3(0,1,0)) * (0.5 * INV_PI);
 }
 #endif

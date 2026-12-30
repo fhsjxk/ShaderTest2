@@ -1,3 +1,5 @@
+#ifndef ATMOSPHERE_REFERENCE_BRUNETON2017
+#define ATMOSPHERE_REFERENCE_BRUNETON2017
 // ══════════════════════════════════════════════════════════════
 // ══════ TEST ONLY: Bruneton 2017, brute force ══════
 // ══════════════════════════════════════════════════════════════
@@ -123,3 +125,4 @@ vec3 bn17Inscattering(vec3 sunDirection, vec3 viewDirection, float altitude)
     // Same colour-unit source as the production sky, so the two are comparable.
     return SUN_IRRADIANCE.rgb * L;
 }
+#endif

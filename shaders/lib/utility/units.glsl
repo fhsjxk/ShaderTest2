@@ -25,13 +25,34 @@
 
 const float NITS_PER_UNIT = 5000.0;
 
-float luxToUnits(float lux) { return lux / NITS_PER_UNIT; }
-float nitsToUnits(float nits)  { return nits / NITS_PER_UNIT; }
-vec2  nitsToUnits(vec2 nits)   { return nits / NITS_PER_UNIT; }
-vec3  nitsToUnits(vec3 nits)   { return nits / NITS_PER_UNIT; }
+float luxToUnits(float lux)
+{
+    return lux / NITS_PER_UNIT;
+}
+float nitsToUnits(float nits)
+{
+    return nits / NITS_PER_UNIT;
+}
+vec2  nitsToUnits(vec2 nits)
+{
+    return nits / NITS_PER_UNIT;
+}
+vec3  nitsToUnits(vec3 nits)
+{
+    return nits / NITS_PER_UNIT;
+}
 
-float unitsToNits(float units) { return units * NITS_PER_UNIT; }
-vec2  unitsToNits(vec2 units)  { return units * NITS_PER_UNIT; }
-vec3  unitsToNits(vec3 units)  { return units * NITS_PER_UNIT; }
+float unitsToNits(float units)
+{
+    return units * NITS_PER_UNIT;
+}
+vec2  unitsToNits(vec2 units)
+{
+    return units * NITS_PER_UNIT;
+}
+vec3  unitsToNits(vec3 units)
+{
+    return units * NITS_PER_UNIT;
+}
 
 #endif
