@@ -12,6 +12,7 @@ void main()
     if (any(greaterThanEqual(pixel,size))) return;
 
     vec4 current = texelFetch({{RT_HDR}},pixel,0);
+    current.a = temporalDepth(pixel, size, current.a);
     vec2 velocity;
     vec3 color = resolveTemporal(pixel,size,current,velocity);
     imageStore(img_velocity,pixel,vec4(velocity,0,0));

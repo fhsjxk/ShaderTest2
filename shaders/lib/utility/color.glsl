@@ -7,6 +7,13 @@ vec3 srgbToLinear(vec3 srgb)
                lessThanEqual(srgb, vec3(0.04045)));
 }
 
+// IEC 61966-2-1 transfer function for display-linear RGB in [0, 1].
+vec3 linearToSrgb(vec3 c)
+{
+    return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, 12.92 * c,
+               lessThanEqual(c, vec3(0.0031308)));
+}
+
 // Rec.709 luma.
 float getBrightness(vec3 color)
 {

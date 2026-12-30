@@ -13,7 +13,9 @@ uniform sampler2D sampler_skyview;
 uniform sampler2D sampler_transmit_lut;
 uniform ivec3 cameraPositionInt;
 uniform vec3 cameraPositionFract;
+#ifndef CLOUD_GAME_TIME
 uniform float frameTimeCounter;
+#endif
 uniform float rainStrength;
 uniform vec3 sunDirection;
 
@@ -26,10 +28,14 @@ const float CLOUD_EXTINCTION = 17.0*CLOUD_DENSITY; // inverse world km at unit d
 
 vec2 cloudAnchor()
 {
-    // Wrap before converting to float. The wind travels one noise period in
-    // the 3600 s Iris clock cycle, keeping the field continuous on rollover.
+    // Wrap before converting to float, including at large world coordinates.
     vec2 xz = vec2(cameraPositionInt.xz & ivec2(65535))+cameraPositionFract.xz;
-    return 0.001*xz - vec2(0.001*CLOUD_WIND_MPS*frameTimeCounter,0);
+    #ifdef CLOUD_GAME_TIME
+    float seconds = float(cloudTick()) / 20.0;
+    #else
+    float seconds = frameTimeCounter;
+    #endif
+    return 0.001*xz - vec2(0.001*CLOUD_WIND_MPS*seconds,0);
 }
 
 float cloudHeight(vec3 p)

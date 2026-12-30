@@ -24,7 +24,7 @@ def run(root, ctx, spectral, density):
     slots = {'froxel':21, 'sky':19}
     textures = {k:ctx.texture(size,4,dtype='f2') for k,size in sizes.items()}
     phase = ctx.texture((1024,1),4,(root/'textures/phase_lut.dat').read_bytes(),dtype='f2')
-    frame = ctx.buffer(bytes(320))
+    frame = ctx.buffer(bytes(368))
     frame.bind_to_storage_buffer(1)
     sun = np.radians(40.0)
     programs = {}
@@ -59,7 +59,12 @@ def run(root, ctx, spectral, density):
             name = f'colorimg{slots[output]}' if output in slots else 'img_'+output
             cs[name].value = 0
             w,h = sizes[output]
-            cs.run((w+7)//8,(h+7)//8)
+            if slot == 'prepare1':
+                cs.run(w//16,h//16)
+            elif slot == 'prepare2':
+                cs.run(w,h//2)
+            else:
+                cs.run((w+7)//8,(h+7)//8)
         else:
             cs.run()
         ctx.memory_barrier()

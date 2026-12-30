@@ -14,7 +14,7 @@ vec3 prototypeWaveNormal(vec3 position, vec3 normal)
         vec2(117,64), vec2(160,-49),vec2(92,188), vec2(259,44)
     );
     vec2 p = vec2(cameraPositionInt.xz & ivec2(63)) + cameraPositionFract.xz + position.xz * 2.0;
-    vec2 dx = dFdx(position.xz), dz = dFdy(position.xz);
+    vec2 dx = dFdx(p), dz = dFdy(p);
     float mask = smoothstep(0.75,0.98,abs(normal.y));
     if (mask == 0.0) return normal;
     vec2 slope = vec2(0);

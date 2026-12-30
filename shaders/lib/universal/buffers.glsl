@@ -28,6 +28,9 @@ layout(std430, binding = 1) buffer FrameBlock
     vec4 temporal;          // current sample offset in UV, history valid, rain
     vec4 moonDirection;      // xyz world, w Moon/Sun illuminance ratio
     vec4 solarProjection;    // xy projected offset in UV, z front-facing, w reserved
+    ivec4 cloudClock;        // x wrapped game tick, y signed change, zw reserved
+    vec4 lutMedium;         // previous density, stretch, Rayleigh and ozone
+    ivec4 lutUpdate;        // x cold (0) or phase (1..4), y remaining frames
 } frameBlock;
 
 #endif

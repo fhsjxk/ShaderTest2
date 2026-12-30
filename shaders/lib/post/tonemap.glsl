@@ -1,6 +1,7 @@
 #ifndef POST_TONEMAP
 #define POST_TONEMAP
 #include "/lib/prelude.glsl"
+#include "/lib/utility/color.glsl"
 
 // ACES filmic approximation (Narkowicz fit).
 vec3 aces(vec3 x)
@@ -76,6 +77,11 @@ vec3 encodeSDR(vec3 hdr)
     #elif TONEMAP_OPERATOR == 0
     vec3 mapped = c;
     #endif
-    return pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / TONEMAP_GAMMA));
+    mapped = clamp(mapped, 0.0, 1.0);
+    #ifdef TONEMAP_SRGB
+    return linearToSrgb(mapped);
+    #else
+    return pow(mapped, vec3(1.0 / TONEMAP_GAMMA));
+    #endif
 }
 #endif

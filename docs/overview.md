@@ -40,7 +40,7 @@
 | 云如何影响地面和天空 | [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) 和 [composite_a](../shaders/program/volume/integrate_cs.glsl) | 低频云供环境照明、反射和云影使用。屏幕云按当前视角单独积分 |
 | 水底为什么随深度变色 | [水界面](../shaders/lib/water/surface.glsl) 和[水体光学](../shaders/lib/water/optics.glsl) | 由不透明地表与水面的距离差估算水程。按生物群系染色分别衰减三个颜色通道，再与反射合成 |
 | 墙角的天光从哪里来 | [GTAO 与天空漫射](pipeline.md#gtao-与天空漫射) | 屏幕深度决定局部可见度和 Bent Normal，后者决定天空球谐的取样方向 |
-| 镜头移动怎么处理 | [composite](../shaders/program/post/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。img_velocity 仅保存地形位移。实体、方块实体、手和水面不参与 |
+| 镜头移动怎么处理 | [composite](../shaders/program/post/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。img_velocity 保存地形和可见水面的相机运动。实体、方块实体和手不参与 |
 | 体积怎样合成 | [composite1](../shaders/program/volume/resolve_cs.glsl) | 雾、水下入散射和临时云共用半分辨率积分，单独重投影和上采样。云补偿风移，水下使用 512² 俯视水深图 |
 | 如何输出 | [后处理](../shaders/program/post) | composite2、3 测光和适应，composite4 至 22 生成 Bloom，final 负责显示 |
 

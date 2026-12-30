@@ -38,21 +38,33 @@ vec3 shadeWater(ivec2 pixel, vec3 position, vec3 normal, vec3 tint, int layer, f
     float distanceM = max(length(position),EPS);
     vec3 ray = position/distanceM;
     bool submerged = isEyeInWater == 1;
+    vec3 geometricNormal = faceforward(normal,ray,normal);
     #ifdef WATER_WAVE_PROTOTYPE
     normal = prototypeWaveNormal(position,normal);
     #endif
     float F = waterFresnel(saturate(abs(dot(normal,ray))),submerged);
     waterPath = encodeWaterPath(distanceM, tint, 1.0 - F);
     vec3 reflected = reflect(ray,normal);
+    // Normal-only waves have no displaced surface to intersect. Fold rays
+    // that point through the interface back into the incident medium.
+    reflected -= 2.0*min(dot(reflected,geometricNormal),0.0)*geometricNormal;
     vec3 absorption = waterAbsorption(tint);
     vec3 reflection = vec3(0);
     #ifdef WATER_SSR
-    vec4 hit = traceWaterReflection(sampler_opaque,position,reflected);
-    if (hit.a > 0.0)
-        reflection = submerged ? hit.rgb * waterTransmission(absorption,hit.a) : hit.rgb;
-    else
+    float confidence;
+    vec4 hit = traceWaterReflection(sampler_opaque, position, reflected, confidence);
+    if (confidence < 1.0 && !submerged)
+    {
+        reflection = skyReflectionWeight(skylight) * reflectedSky(reflected, layer);
+    }
+    if (confidence > 0.0)
+    {
+        vec3 radiance = submerged ? hit.rgb * waterTransmission(absorption, hit.a) : hit.rgb;
+        reflection = mix(reflection, radiance, confidence);
+    }
+    #else
+    if (!submerged) reflection = skyReflectionWeight(skylight) * reflectedSky(reflected, layer);
     #endif
-    if (!submerged) reflection = skyReflectionWeight(skylight) * reflectedSky(reflected,layer);
 
     // Single continuous water segment, no displaced transmission UVs.
     if (submerged)

@@ -4,6 +4,9 @@
 #include "/lib/universal/buffers.glsl"
 
 #include "/lib/post/scene.glsl"
+#ifdef TAA_ENABLED
+#include "/lib/post/sharpen.glsl"
+#endif
 #include "/lib/post/tonemap.glsl"
 #include "/lib/post/bloom.glsl"
 #include "/lib/post/lens.glsl"
@@ -42,7 +45,11 @@ void main()
     return;
     #endif
 
-    vec3 exposed = sceneTexel(pixelCoordinate) * exposureBlock.exposure;
+    vec3 scene = sceneTexel(pixelCoordinate);
+    #ifdef TAA_ENABLED
+    if (TAA_CAS > 0.0) scene = sharpenScene(pixelCoordinate, scene);
+    #endif
+    vec3 exposed = scene * exposureBlock.exposure;
     vec4 bloom = texture({{RT_HALF}}, texcoord);
     vec3 hdr = combineBloom(exposed, bloom);
     if (SUN_FLARE_GAIN > 0.0)
@@ -53,7 +60,7 @@ void main()
     }
     color.rgb = encodeSDR(hdr * lensTransmission(texcoord));
 
-    // Dither once at the 8-bit SDR output boundary, after exposure and gamma.
+    // Dither once at the 8-bit SDR output boundary, after SDR encoding.
     float noise = noiseTexel(noisetex,pixelCoordinate);
     color.rgb = clamp(color.rgb + (noise - 0.5)/255.0, 0.0, 1.0);
 

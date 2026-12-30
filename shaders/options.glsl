@@ -2,8 +2,9 @@
 #define OPTIONS
 
 // ── POST ─────────────────────────────────────────────────────
-// Native-resolution temporal AA for opaque terrain.
+// Native-resolution temporal AA for opaque terrain and visible water.
 #define TAA_ENABLED
+#define TAA_CAS 0.35 // [0.0 0.15 0.25 0.35 0.5 0.75 1.0]
 #define TAA_HISTORY_WEIGHT 0.88 // [0.5 0.65 0.75 0.8 0.85 0.88 0.9 0.92 0.95]
 
 // Exposure offset in stops. Zero strength fixes gain at 2^EXPOSURE_EV.
@@ -32,6 +33,7 @@
 // tops out at roughly half a screen of reach; 2.0 doubles the reach so a light
 // on one edge bleeds to the opposite edge.
 #define BLOOM_SPREAD 1.0 // [1.0 1.25 1.5 1.75 2.0 2.5 3.0 4.0]
+#define TONEMAP_SRGB
 #define TONEMAP_GAMMA 2.2 // [2.2]
 
 
@@ -79,6 +81,7 @@
 
 // TEMPORARY volumetric cloud prototype. One wind-driven spherical layer.
 #define CLOUD_PROTOTYPE
+#define CLOUD_GAME_TIME
 #define CLOUD_COVERAGE 0.3 // [0.0 0.1 0.2 0.25 0.3 0.31 0.35 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
 #define CLOUD_DENSITY 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
 #define CLOUD_BASE_M 512.0 // [128.0 256.0 512.0 750.0 1000.0 1350.0 1600.0 2000.0 2500.0]

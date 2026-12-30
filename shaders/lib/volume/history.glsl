@@ -33,7 +33,17 @@ vec4 accumulateVolume(vec2 uv, ivec2 size, VolumeEstimate current)
     vec3 ray = viewRay(uv);
     vec3 previous = (frameBlock.previousViewFromView * vec4(ray*abs(guide.y)*10.0,1.0)).xyz;
     if (guide.y < 0.0)
-        previous -= gbufferPreviousModelView[0].xyz * (frameTime*CLOUD_WIND_MPS);
+    {
+        #if defined(CLOUD_PROTOTYPE) && defined(CLOUD_GAME_TIME)
+        int ticks = frameBlock.cloudClock.y;
+        // Reject stale cloud history on time commands and sleep skips.
+        if (abs(ticks) > 20) return current.signal;
+        float elapsed = float(ticks) / 20.0;
+        #else
+        float elapsed = frameTime;
+        #endif
+        previous -= gbufferPreviousModelView[0].xyz * (elapsed*CLOUD_WIND_MPS);
+    }
     vec4 clip = gbufferPreviousProjection * vec4(previous,1.0);
     // The far clip plane applies to geometry, not to a cloud tens of km away.
     if (clip.w <= 0.0 || any(greaterThanEqual(abs(clip.xy),vec2(clip.w)))) return current.signal;

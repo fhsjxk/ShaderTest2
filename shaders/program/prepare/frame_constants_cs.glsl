@@ -1,9 +1,11 @@
 #include "/lib/lighting/sky_sh.glsl"
+#include "/lib/atmosphere/lut_update.glsl"
 #include "/lib/atmosphere/skyview.glsl"
 #include "/lib/atmosphere/transmittance.glsl"
 uniform mat4 gbufferProjection;
 #ifdef TAA_ENABLED
 #include "/lib/temporal/camera.glsl"
+#include "/lib/clouds/wind.glsl"
 #endif
 uniform vec3 sunPosition;
 uniform sampler2D sampler_transmit_lut;
@@ -79,11 +81,17 @@ void main()
     float altitude = cameraAltitudeKm();
     projectSky(lane,sun,altitude);
     if (lane != 0) return;
+    advanceLutUpdate();
 
     // Iris selects the caster. Using a second local time threshold can put
     // the light and the shadow projection on opposite sides of the sky.
     #ifdef TAA_ENABLED
     prepareTemporalCamera(gbufferModelViewInverse,sun);
+    #if defined(CLOUD_PROTOTYPE) && defined(CLOUD_GAME_TIME)
+    int tick = cloudTick();
+    int delta = frameBlock.temporal.z > 0.5 ? cloudTickDelta(tick,frameBlock.cloudClock.x) : 0;
+    frameBlock.cloudClock = ivec4(tick,delta,0,0);
+    #endif
     #endif
     vec3 light = normalize(mat3(gbufferModelViewInverse)*shadowLightPosition);
     bool lunar = dot(light,sun) < 0.0;

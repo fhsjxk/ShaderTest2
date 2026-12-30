@@ -6,7 +6,7 @@
 
 ```text
 加载或重建资源   setup1、2
-每帧             shadow → prepare1…8 → 不透明几何
+每帧             shadow → prepare1…9 → 不透明几何
                                        ↓
                    deferred → deferred1、1_a → deferred2 → 透明绘制
                                                    ↓
@@ -45,7 +45,7 @@
 
 | 程序 | 输入 | 处理 | 输出 → 谁读 |
 |---|---|---|---|
-| [setup1](../shaders/program/setup/exposure_init_cs.glsl) | 曝光初值、TAA 开关 | 初始化曝光，标记历史无效 | SSBO 0 → 曝光和最终显示。SSBO 1 → prepare5 |
+| [setup1](../shaders/program/setup/exposure_init_cs.glsl) | 曝光初值、TAA 开关 | 初始化曝光，标记历史与大气表无效，不计算 LUT | SSBO 0 → 曝光和最终显示。SSBO 1 → prepare1、2、5 |
 | [setup2](../shaders/program/setup/environment_brdf_cs.glsl) | 视角余弦、粗糙度、GGX 模型 | 每个坐标用 512 个方向积分，拆成两个菲涅耳系数 | env_brdf，128×128 RG16F → deferred2 的环境镜面反射 |
 | [shadow](../shaders/program/shadow/shadow.glsl) | 投影物几何、光源视图与投影、gtexture 透明度 | 畸变投影，裁掉镂空纹理的透明部分，写阴影深度 | Iris 提供的 shadowtex1 不透明深度 → deferred2。水面单独俯视投影写 water_depth → deferred2、gbuffers_water、composite_a |
 
@@ -57,12 +57,12 @@
 
 | 程序 | 输入 | 处理 | 输出 → 谁读 |
 |---|---|---|---|
-| [prepare1](../shaders/program/prepare/transmittance_lut_cs.glsl) | 高度、方向、瑞利、臭氧与 mine 的散射和吸收系数 | 每条射线沿大气积分 64 步光深，计算透射率 | transmit_lut，256×64 → 多散射、天空、空气透视、直射、云和水 |
-| [prepare2](../shaders/program/prepare/multiscat_cs.glsl) | transmit_lut、介质剖面、海洋地面反照率 | Hillaire 多散射近似，分开计算完整介质与气溶胶反馈 | multiscat，32×64，上下各 32×32 → prepare3、4 和屏幕天空积分 |
+| [prepare1](../shaders/program/prepare/transmittance_lut_cs.glsl) | 高度、方向、瑞利、臭氧与 mine 的散射和吸收系数 | 读 SSBO 1 选择更新相位，每条射线积分 64 步光深。首帧全量，变化时每帧 1/4 | transmit_lut，256×64 → 多散射、天空、空气透视、直射、云和水 |
+| [prepare2](../shaders/program/prepare/multiscat_cs.glsl) | transmit_lut、介质剖面、海洋地面反照率 | 读 SSBO 1 选择相位，每组 32 条镜像代表射线并行归约，同步写完整介质与气溶胶反馈 | multiscat，32×64，上下各 32×32 → prepare3、4 和屏幕天空积分 |
 | [prepare3](../shaders/program/prepare/skyview_cs.glsl) | 前两张表、气溶胶波瓣 phaseLutTex、太阳方向、相机海拔 | 积分两种观察高度的晴空，不画日盘、星点和云 | skyview，512×512，海平面与相机各占 256 行 → 云、背景、晴空照明与水面 |
 | [prepare4](../shaders/program/prepare/froxel_cs.glsl) | 透射、多散射、相位表、视图和投影逆矩阵、太阳方向和海拔 | 沿视锥射线积分晴空大气，到海平面以下 5 km 或大气出口 | froxel，横向单次散射、多重散射、透射率三列，纵向 16 层 → composite_a、deferred2、水面 |
 | [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) | skyview、透射表、覆盖贴图、噪声、风场时间、天气、相机和主光方向 | 临时云原型。算低频含云环境，同时估算地面云影 | C16，136×240，海平面 104² 上半球和相机 136² 全球 → prepare5、8 和水。C17，192×192 R16F → deferred2、composite_a |
-| [prepare5](../shaders/program/prepare/frame_constants_cs.glsl) | 相机层含云环境、透射表、Iris 日月方向、相机前后帧与历史标记 | 将天空投影到 9 个球谐系数，选当前投影光，计算照度、角半径、TAA 抖动与历史有效性 | SSBO 1，共 320 字节，含月亮方向、相机大气高度与太阳投影 → 地形顶点、deferred、deferred1_a、deferred2、composite、composite_a、composite1、composite23、final |
+| [prepare5](../shaders/program/prepare/frame_constants_cs.glsl) | 相机层含云环境、透射表、Iris 日月方向、相机前后帧与历史标记、可选游戏时间 | 将天空投影到 9 个球谐系数，选当前投影光，计算照度、角半径、TAA 抖动与历史有效性 | SSBO 1，共 368 字节，含下一帧 LUT 调度、月亮方向、相机大气高度、太阳投影和云时钟 → 地形顶点、deferred、deferred1_a、deferred2、composite、composite_a、composite1、composite23、final |
 | [prepare6](../shaders/program/prepare/star_clear_cs.glsl) | 星表分桶尺寸 | 清空每个屏幕分块的链表头 | SSBO 2 的 heads → prepare7 |
 | [prepare7](../shaders/program/prepare/star_project_cs.glsl) | 星方向和颜色表、太阳方向、相机矩阵、屏幕尺寸、清空后的 heads | 投影星点，按覆盖范围建立分块索引 | SSBO 2 的 records、heads、links → deferred2 |
 | [prepare8](../shaders/program/prepare/sky_specular_cs.glsl) | 海平面和相机两层含云环境或晴空 skyview、GGX 重要性采样 | 为不同粗糙度预过滤天空，每个方向取 64 个样本 | sky_specular，72×480，海平面四层 48²，相机四层 72² → deferred2 |
@@ -95,7 +95,7 @@
 | [gbuffers_entities_translucent](../shaders/program/gbuffers/translucent.glsl) | 玩家皮肤等半透明实体、entityColor、光照贴图、天空 SH 和阴影 | 前向漫射、受击颜色和透明度 | 混入 C3，清除历史深度 |
 | [gbuffers_block_translucent](../shaders/program/gbuffers/translucent.glsl) | 半透明方块实体、贴图和光照 | 前向漫射 | 混入 C3，清除历史深度 |
 | [gbuffers_hand_water](../shaders/program/gbuffers/translucent.glsl) | 透明手持物和手部皮肤 | 前向漫射，诊断模式标红 | 混入 C3，清除历史深度 |
-| [gbuffers_water](../shaders/program/gbuffers/water.glsl) | 透明地形 ID、染色、图集、光照、opaque 快照、Froxel、环境表 | **在 deferred2 后**按 ID 分流。水面计算 SSR、双向菲涅耳、分段空气透视。使用 water_depth、直射占比和焦散贴图计算水下解析消光和水底焦散。玻璃按贴图 alpha 混合 | 水面替换 C3.rgb，玻璃混入 C3.rgb，均清零 A 以拒绝历史。水面同时写 C2.rgb → composite_a、composite1 |
+| [gbuffers_water](../shaders/program/gbuffers/water.glsl) | 透明地形 ID、染色、图集、光照、opaque 快照、Froxel、环境表 | **在 deferred2 后**按 ID 分流。水面计算 SSR、双向菲涅耳、分段空气透视。使用 water_depth、直射占比和焦散贴图计算水下解析消光和水底焦散。玻璃按贴图 alpha 混合 | 水面替换 C3.rgb，玻璃混入 C3.rgb，均清零 A 以拒绝历史。水面同时写 C2.rgb → composite、composite_a、composite1 |
 
 ## 4. 屏幕天空、地表照明与合成
 
@@ -116,7 +116,7 @@
 
 | 程序 | 输入 | 处理 | 输出 → 谁读 |
 |---|---|---|---|
-| [composite](../shaders/program/post/taa_cs.glsl) | 透明绘制后的 C3、SSBO 1、前一帧历史、投影矩阵和帧号 | 地形重投影，输出 velocity，逐点检查历史深度，用当前 3×3 邻域限制历史颜色后混合。无效像素直接使用当前帧 | 偶数帧写 taa_even，奇数帧写 taa_odd，均全分辨率 RGBA16F。更新 SSBO 1 完成标记 → composite1 和下一帧 |
+| [composite](../shaders/program/post/taa_cs.glsl) | 透明绘制后的 C3、C2.r、depthtex0、SSBO 1、前一帧历史、投影矩阵和帧号 | 地形与水面重投影，历史 A 为正地形视深、负水面视深或零（无效），输出 velocity，逐点检查历史深度，用当前 3×3 邻域限制历史颜色后混合。无效像素直接使用当前帧 | 偶数帧写 taa_even，奇数帧写 taa_odd，均全分辨率 RGBA16F。更新 SSBO 1 完成标记 → composite1 和下一帧 |
 | [composite_a](../shaders/program/volume/integrate_cs.glsl) | opaque、C2、water_depth、Froxel、阴影、天空、云场、SSBO 1 | 屏幕宽高各半，积分体积光、指数高度雾、水下入散射和临时云 | C5 存有符号 RGB 与背景透射率，C18 存界面和代表距离 → composite1 |
 | [composite1](../shaders/program/volume/resolve_cs.glsl) | 半分辨率结果、opaque、C2、当前 TAA 或 C3、前帧体积历史、相机矩阵 | 深度感知重建，按介质与云风速重投影，限制历史并合成 | 体积与距离历史按奇偶交替写入。C3 → 场景 S，详见[体积路径](pipeline.md#共享体积路径) |
 | [composite2](../shaders/program/post/exposure/measure_cs.glsl) | 场景 S | 每格取 4×4 个样本，逐个取 log₂ 后平均并计算中心权重 | C4.r 为对数亮度，C4.g 为权重 → composite3 |
@@ -151,13 +151,14 @@
 | [composite21](../shaders/program/post/bloom/upsample_cs.glsl) | C7 + 原 C6 | 上采样并加权平均 | C6 | 1/4 |
 | [composite22](../shaders/program/post/bloom/upsample_cs.glsl) | C6 + 原 C5 | 上采样并加权平均 | C5 | 1/2 |
 | [composite23](../shaders/program/post/ghosts.glsl) | C24 第 9 级右侧太阳透射、太阳位置、投影与宽高比 | GS 生成七枚鬼影精灵，RGB 加法混合 | C23 | 1/2 |
-| [final](../shaders/program/post/final.glsl) | 场景 S、SSBO 0、C5、C23、C24、noisetex | 开启 TAA_MOTION_VIEW 时读取 velocity 显示运动。常规路径将场景乘曝光，合成 Bloom 和可选太阳光晕，按需施加暗角，再做色调映射、Gamma 和量化抖动 | 屏幕 SDR | 全尺寸 |
+| [final](../shaders/program/post/final.glsl) | 场景 S、SSBO 0、C5、C23、C24、noisetex | 开启 TAA_MOTION_VIEW 时读取 velocity 显示运动。常规路径在 TAA 开启时可用 TAA_CAS 做对比度自适应锐化，再将场景乘曝光，合成 Bloom 和可选太阳光晕，按需施加暗角，再做色调映射、标准 sRGB 编码（关闭 TONEMAP_SRGB 时用 Gamma 2.2）和量化抖动 | 屏幕 SDR | 全尺寸 |
 
 默认模式 0 用归一化 Bloom 与原图混合。模式 1 在 composite4 筛亮部，在 final 按层数还原总和并加到原图。两条路径只曝光一次。SDR 默认 ACES，可选 GT7 或保色高光压缩。太阳光晕和暗角默认关闭。
 
 ## 想查某个效果时
 
 - **晨雾如何变化？** Iris 根据 worldTime 在 04:30 至 08:30 平滑调节 morningFogStrength，06:30 达峰。全局强度随相机相对海平面的大气高度（已乘 ATM_SCALE）从 0 km 的 100% 线性降至 10 km 的 0%，区间外保持端点值。[指数雾](../shaders/lib/volume/height_fog.glsl)沿大气球壳用 Chapman 近似积分，以海平面为基准，每升高 12 m 密度降到 1/e，海平面以下不再增加。峰值消光 0.005 m⁻¹ 与双 HG 波瓣均为艺术设定。仅在 VOLUME_FOG_STEPS > 0 且开启 VOLUME_HEIGHT_FOG 时生效，随体积光一起时域上采样。
+- **云随什么时间移动？** CLOUDS 页的 CLOUD_GAME_TIME 默认关闭，云场、云影和含云环境使用 frameTimeCounter。开启后按 worldDay 和 worldTime 推进，每三个游戏日完成一个噪声周期，20 TPS 下风速与默认相同。prepare5 记录游戏刻差，composite1 据此重投影，跳变超过 20 刻时丢弃云历史。
 - **天空明明有云，为什么倒影里细节不同？** 屏幕用 composite_a 的当前视角云。水面 SSR 未命中且相机在空气中时用 prepare4_a 的低频环境，地面积水用 prepare8 的预过滤环境，两者都在海平面和相机高度之间就近选层。
 - **关闭原版天气绘制后，地面为什么仍然湿？** gbuffers_weather 控制雨雪几何，gbuffers_terrain 仍读取 wetness 与 rainStrength。
 - **哪几步会改变整幅画面的亮度？** 先看 composite2、3 的测光和曝光，再看 composite4、final 的曝光使用与 Bloom 模式。只改日盘显示亮度不会直接改变地表入射光。

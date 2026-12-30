@@ -2,28 +2,67 @@
 #define TEMPORAL_RESOLVE
 #include "/lib/temporal/history.glsl"
 
-// Reject disoccluded pixels before filtering. A single interpolated depth
-// could turn a foreground and background pair into a false match.
+#include "/lib/utility/projection.glsl"
+uniform sampler2D {{RT_LIGHTMAP}};
+uniform sampler2D depthtex0;
+
+// C2 retains the water path under glass. Require matching visible depth.
+// Negative view depth isolates water from both terrain and GTAO history.
+float temporalDepth(ivec2 pixel, ivec2 size, float terrainDepth)
+{
+    if (terrainDepth > 0.0) return terrainDepth;
+    float path = texelFetch({{RT_LIGHTMAP}}, pixel, 0).r;
+    if (path >= 0.0) return 0.0;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    vec3 view = reconstructViewPosition(gbufferProjectionInverse, uv, texelFetch(depthtex0, pixel, 0).r);
+    return abs(length(view) + path) <= max(0.02, -path * 0.002) ? view.z : 0.0;
+}
+
+// One scene unit is the compression knee. Keep hue through HDR blending.
+vec3 compressTemporal(vec3 c)
+{
+    c = max(c, vec3(0));
+    return c / (1.0 + dot(c, vec3(0.25, 0.5, 0.25)));
+}
+
+vec4 cubicWeights(float t)
+{
+    float u = 1.0 - t;
+    return vec4(-0.5 * t * u * u, u * (1.0 + t - 1.5 * t * t),
+                t * (1.0 + u - 1.5 * u * u), -0.5 * u * t * t);
+}
+
+// Expand the five bilinear Catmull-Rom taps for nearest-only images.
+// Reject depth per texel. Use positive weights alone along silhouettes.
 vec4 gatherHistory(vec3 previous, ivec2 size)
 {
     vec2 pos = previous.xy * vec2(size) - 0.5;
     vec2 f = fract(pos);
-    vec3 sum = vec3(0);
-    float weight = 0.0;
-    float tolerance = max(0.025, previous.z * 0.008);
-    for (int i=0; i<4; ++i)
+    ivec2 base = ivec2(floor(pos));
+    vec4 wx = cubicWeights(f.x);
+    vec4 wy = cubicWeights(f.y);
+    vec4 core = vec4(0);
+    vec4 lobes = vec4(0);
+    float tolerance = max(0.025, abs(previous.z) * 0.008);
+    for (int y = -1; y <= 2; ++y)
     {
-        ivec2 offset = ivec2(i&1, i>>1);
-        ivec2 pixel = ivec2(floor(pos)) + offset;
-        if (any(lessThan(pixel,ivec2(0))) || any(greaterThanEqual(pixel,size))) continue;
-        vec4 h = previousTexel(pixel);
-        if (h.a <= 0.0 || abs(h.a-previous.z) > tolerance) continue;
-        if (any(isnan(h)) || any(isinf(h))) continue;
-        vec2 w = mix(1.0-f,f,vec2(offset));
-        sum += h.rgb * (w.x*w.y);
-        weight += w.x*w.y;
+        for (int x = -1; x <= 2; ++x)
+        {
+            float w = wx[x + 1] * wy[y + 1];
+            if (abs(w) < 0.00001 || ((x < 0 || x > 1) && (y < 0 || y > 1))) continue;
+            ivec2 tap = base + ivec2(x, y);
+            if (any(lessThan(tap, ivec2(0))) || any(greaterThanEqual(tap, size))) continue;
+            vec4 h = previousTexel(tap);
+            if (h.a * previous.z <= 0.0 || abs(h.a - previous.z) > tolerance) continue;
+            if (any(isnan(h)) || any(isinf(h))) continue;
+            vec4 value = vec4(compressTemporal(h.rgb), 1.0) * w;
+            if (w > 0.0) core += value;
+            else lobes += value;
+        }
     }
-    return vec4(sum / max(weight,EPS),weight);
+    float coverage = core.a / ((wx.y + wx.z) * (wy.y + wy.z));
+    vec4 total = coverage > 0.999 ? core + lobes : core;
+    return vec4(max(total.rgb / max(total.a, EPS), vec3(0)), min(coverage, 1.0));
 }
 
 vec3 toYCoCg(vec3 rgb)
@@ -40,9 +79,10 @@ vec3 fromYCoCg(vec3 c)
 // Clip toward the centre of the local colour box to preserve the direction
 // of colour differences. Intersect the range with a variance bound so a
 // bright outlier in a neighbouring pixel cannot keep a long highlight trail.
-vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size)
+vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size, float gamma)
 {
     vec3 lo = centre, hi = centre;
+    vec3 crossLo = centre, crossHi = centre;
     vec3 sum = centre, squareSum = centre*centre;
     for (int y=-1; y<=1; ++y)
     {
@@ -50,7 +90,12 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size)
         {
             if (x == 0 && y == 0) continue;
             ivec2 tap = clamp(pixel+ivec2(x,y),ivec2(0),size-1);
-            vec3 c = toYCoCg(texelFetch({{RT_HDR}},tap,0).rgb);
+            vec3 c = toYCoCg(compressTemporal(texelFetch({{RT_HDR}}, tap, 0).rgb));
+            if (x == 0 || y == 0)
+            {
+                crossLo = min(crossLo, c);
+                crossHi = max(crossHi, c);
+            }
             lo = min(lo,c);
             hi = max(hi,c);
             sum += c;
@@ -59,8 +104,8 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size)
     }
     vec3 mean = sum / 9.0;
     vec3 sigma = sqrt(max(squareSum/9.0 - mean*mean,vec3(0)));
-    lo = max(lo,mean-1.25*sigma);
-    hi = min(hi,mean+1.25*sigma);
+    lo = max(0.5 * (lo + crossLo), mean - gamma * sigma);
+    hi = min(0.5 * (hi + crossHi), mean + gamma * sigma);
     vec3 mid = 0.5*(lo+hi);
     vec3 delta = history-mid;
     vec3 ratio = abs(delta) / max(0.5*(hi-lo),vec3(EPS));
@@ -70,22 +115,33 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size)
 vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity)
 {
     velocity = vec2(HALF_MAX);
-    if (current.a <= 0.0 || frameBlock.temporal.z < 0.5) return current.rgb;
-    vec2 uv = (vec2(pixel)+0.5)/vec2(size);
-    vec3 previous = reprojectTerrain(uv,current.a);
+    if (current.a == 0.0 || frameBlock.temporal.z < 0.5) return current.rgb;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    float depth = abs(current.a);
+    vec3 previous = reprojectTerrain(uv, depth);
     if (!validTerrainProjection(previous)) return current.rgb;
-    velocity = (previous.xy-uv)*vec2(size);
-    vec4 history = gatherHistory(previous,size);
+    velocity = (previous.xy - uv) * vec2(size);
+    bool water = current.a < 0.0;
+    if (water) previous.z = -previous.z;
+    vec4 history = gatherHistory(previous, size);
     if (history.a < 0.25) return current.rgb;
 
-    vec3 centre = toYCoCg(current.rgb);
+    vec3 compressed = compressTemporal(current.rgb);
+    vec3 centre = toYCoCg(compressed);
     vec3 old = toYCoCg(history.rgb);
-    vec3 clipped = clipHistory(old,centre,pixel,size);
-    float change = abs(old.x-centre.x) / max(old.x+centre.x,EPS);
-    float speed = length(velocity);
+    float gamma = mix(0.75, 1.25, smoothstep(2.0, 48.0, depth));
+    vec3 clipped = clipHistory(old, centre, pixel, size, gamma);
+    float change = abs(old.x - centre.x) / max(old.x + centre.x, EPS);
+    vec2 offset = abs(2.0 * fract(previous.xy * vec2(size)) - 1.0);
     float feedback = TAA_HISTORY_WEIGHT * history.a;
-    feedback *= 1.0 - 0.8*smoothstep(0.2,0.85,change);
-    feedback *= 1.0 - 0.5*smoothstep(1.0,24.0,speed);
-    return mix(current.rgb,max(fromYCoCg(clipped),vec3(0)),feedback);
+    feedback *= 1.0 - 0.25 * max(offset.x, offset.y);
+    feedback *= 1.0 - 0.8 * smoothstep(0.2, 0.85, change);
+    feedback *= 1.0 - 0.5 * smoothstep(1.0, 24.0, length(velocity));
+    // Surface motion excludes the animated normal and reflected geometry.
+    if (water) feedback = min(feedback, 0.65);
+    // Karis, High Quality Temporal Supersampling, p. 20. YCoCg Y is
+    // the shared luma for both transforms. Clamp RGB only after expansion.
+    vec3 result = mix(centre, clipped, feedback);
+    return max(fromYCoCg(result), vec3(0)) / max(1.0 - result.x, 1.0 / HALF_MAX);
 }
 #endif

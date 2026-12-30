@@ -7,10 +7,7 @@
 float skyReflectionWeight(float skylight)
 {
     float x = saturate(skylight);
-    x *= x;
-    x *= x;
-    x *= x;
-    return x*x;
+    return x*x*x;
 }
 
 // +Y is up. The rotated upper diamond fills a square with four faces.

@@ -68,7 +68,10 @@ def validate(job):
 def check_lighting(reflection, props):
     # Compare both linked interfaces to the allocator, including array stride.
     size = int(re.search(r'^bufferObject\.1\s*=\s*(\d+)',props,re.M)[1])
-    assert size == (3+9+4+2+2)*16
+    assert size == (3+9+4+2+2+1+2)*16
+    for label in ('setup1.csh','prepare1.csh','prepare2.csh','prepare5.csh','prepare5.csh no TAA'):
+        for field, offset in [('lutMedium',336), ('lutUpdate',352)]:
+            assert f'FrameBlock.{field}: offset {offset},' in reflection[label], label
     for label, info in reflection.items():
         if label.startswith(('prepare5.csh','deferred2.csh')):
             assert re.search(rf'^FrameBlock: .*size {size}, .*binding 1,',info,re.M), label
@@ -251,8 +254,7 @@ def check_shadows(reflection):
 
 
 def check_dispatch(root, props):
-    # Iris reads literal group counts. These LUT kernels cover the full image
-    # in 8x8 groups and must not write beyond the last texel.
+    # Iris reads literal group counts. Verify the interleaved and paired layouts.
     images = dict(re.findall(r'^image\.(\w+)\s*=\s*(.+)$',props,re.M))
     kernels = [p.read_text('utf8') for p in (root/'program').rglob('*_cs.glsl')]
     for name, declaration in images.items():
@@ -267,6 +269,16 @@ def check_dispatch(root, props):
         source = writers[0]
         assert f'layout({internal})' in source, name
         groups = re.search(r'workGroups\s*=\s*ivec3\((\d+),\s*(\d+),\s*1\)',source)
+        if name in ('img_transmit_lut', 'img_multiscat'):
+            assert declaration.split()[4:6] == ['false','false'], name
+            gx,gy = int(groups[1]),int(groups[2])
+            if name == 'img_transmit_lut':
+                assert 'local_size_x = 8, local_size_y = 8' in source
+                assert (gx*16,gy*16) == (int(x),int(y))
+            else:
+                assert 'local_size_x = 32, local_size_y = 1' in source
+                assert (gx,gy*2) == (int(x),int(y))
+            continue
         assert groups and (int(groups[1])*8,int(groups[2])*8) == (int(x),int(y)), name
 
     shadow = next(k for k in kernels if 'imageStore(colorimg17,' in k)
@@ -399,6 +411,15 @@ def main():
                 jobs.append((stage, shader, variant+' '+path.name))
             assert '{{' not in text
             jobs.append((stage,text,path.name))
+            if path.name in ('prepare1.csh','prepare2.csh','prepare5.csh'):
+                dynamic = re.sub(r'^#define AEROSOL_DENSITY_MULT .*$', 'uniform float AEROSOL_DENSITY_MULT;', text, flags=re.M)
+                jobs.append((stage,dynamic,path.name+' dynamic aerosol'))
+            if path.name == 'prepare2.csh':
+                jobs.append((stage,text.replace('#define ATM_MULTISCATTERING',''),path.name+' single scattering'))
+            if path.name in ('prepare4_a.csh','prepare5.csh','composite_a.csh','composite1.csh'):
+                game = text.replace('//#define CLOUD_GAME_TIME','#define CLOUD_GAME_TIME')
+                jobs.append((stage,game,path.name+' game clock'))
+                jobs.append((stage,game.replace('#define TAA_ENABLED',''),path.name+' game clock no TAA'))
             if path.name == 'composite_a.csh':
                 fog = re.sub(r'^#define VOLUME_FOG_STEPS \d+', '#define VOLUME_FOG_STEPS 6', text, flags=re.M)
                 fog = fog.replace('//#define VOLUME_HEIGHT_FOG', '#define VOLUME_HEIGHT_FOG')
@@ -500,6 +521,11 @@ def main():
             assert 'sampler_opaque:' not in reflection[mode+' gbuffers_water.fsh']
         check_lighting(reflection,props)
         check_clouds(reflection,props)
+        for label in ('prepare4_a.csh','composite_a.csh'):
+            game = reflection[label+' game clock']
+            assert 'worldTime:' in game and 'worldDay:' in game and 'frameTimeCounter:' not in game
+        for label in ('prepare5.csh','composite1.csh'):
+            assert 'FrameBlock.cloudClock: offset 320,' in reflection[label+' game clock']
         assert 'morningFogStrength:' in reflection['volume with fog']
         for label in ('volume without shafts', 'volume without fog', 'prepare4.csh', 'deferred2.csh', 'gbuffers_terrain.vsh'):
             assert 'morningFogStrength:' not in reflection[label], label
