@@ -6,10 +6,8 @@
 #if TRANSPARENCY_VIEW > 0
 #include "/lib/debug/transparency.glsl"
 #else
+#include "/lib/lighting/forward_layer.glsl"
 #include "/lib/water/surface.glsl"
-#include "/lib/lighting/sky_sh.glsl"
-#include "/lib/utility/color.glsl"
-#include "/lib/lighting/block_light.glsl"
 uniform sampler2D gtexture;
 #endif
 
@@ -44,9 +42,9 @@ void main()
         // Glass and unclassified translucent terrain use thin alpha layers.
         vec4 texel = texture(gtexture,textureUV);
         if (texel.a <= 0.0) discard;
-        vec3 E = lightmap.y*skyDiffuseIrradiance(N)
-               + vec3(blockIrradiance(lightmap.x));
-        outColor = vec4(guardHalf(srgbToLinear(texel.rgb*tint)*INV_PI*E),texel.a);
+        vec3 color = shadeForwardLayer(texel.rgb * tint, lightmap, skyDiffuseIrradiance(N),
+                                       vec3(0), cameraToSurface);
+        outColor = vec4(guardHalf(color), texel.a);
         return;
     }
     #ifdef VERTEX_ENV_HEIGHT
@@ -63,6 +61,7 @@ void main()
 
 // SHADER_VERT
 #ifdef SHADER_VERT
+#include "/lib/lighting/lightmap.glsl"
 uniform mat4 gbufferModelViewInverse;
 in vec2 mc_Entity;
 flat out int interfaceId;
@@ -82,7 +81,7 @@ void main()
     interfaceId = int(mc_Entity.x);
     tint = gl_Color.rgb;
     textureUV = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
-    lightmap = pow(clamp(gl_MultiTexCoord1.xy/240.0,0.0,1.0),vec2(2.2));
+    lightmap = vanillaLightmap(gl_MultiTexCoord1.xy);
     cameraToSurface = mat3(gbufferModelViewInverse)*(gl_ModelViewMatrix*gl_Vertex).xyz;
     #ifdef VERTEX_ENV_HEIGHT
     heightScore = environmentHeightScore(cameraToSurface.y);

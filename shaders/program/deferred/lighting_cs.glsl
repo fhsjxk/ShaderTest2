@@ -74,7 +74,7 @@ void main()
 /// TODO: 这些TODO不一定是对于这个文件的
 /// TODO: 没有且不会有正经的光线追踪，但是会作为各类光线追踪模组的shaderpack发布
 /// TODO: floodfill或其它算法再光线步进做的体素体积光，给光源用，太阳的用光线步进和shadowmap，体素信息要从shadow pass获取
-// 已完成，见 program/volume 的半分辨率积分和时域重建。
+// 已完成，见 program/composite/volume_* 的半分辨率积分和时域重建。
 /// TODO: 体积云之类的体积光照得半分辨率甚至更底，然后深度感知上采样，或者用可变速率渲染，需要taa
 /// TODO: 延迟pass里的天空渲染也是在地平线处有Aliasing，可以使用可变速率渲染
 /// TODO: 需要在某个文件中暴露各种噪声算法

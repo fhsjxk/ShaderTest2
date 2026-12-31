@@ -14,16 +14,33 @@ import build
 STAGES = dict(vsh='vert', fsh='frag', csh='comp', gsh='geom')
 
 
-def check_shader_structure(root):
+def check_shader_structure(root, entries):
     """Only generated world0 wrappers may import program entry points."""
     programs = set()
     referenced = set()
     include = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"?([^"\s]+)', re.M)
-    for path in (root/'world0').iterdir():
-        for ref in include.findall(path.read_text('utf8')):
-            if not ref.startswith('/program/') or ref.endswith('_cs.glsl') != (path.suffix == '.csh'):
-                raise ValueError(f'{path.name}: unexpected stage or entry path {ref}')
-            referenced.add(ref[1:])
+    graphics = {'shadow', 'final', 'dh_terrain', *(f'gbuffers_{v}' for v in build.GBUFFER_VARIANTS)}
+    expected = {f'{name}.{ext}' for name in graphics for ext in ('vsh', 'fsh')}
+    expected.update(f'{slot}.csh' for slot in build.COMPUTE)
+    ghosts = 4 + 2 * build.BLOOM_LEVELS - 1
+    expected.update(f'composite{i}.csh' for i in range(4, ghosts))
+    expected.update(f'composite{ghosts}.{ext}' for ext in ('vsh', 'gsh', 'fsh'))
+    actual = {p.name for p in entries}
+    if actual != expected:
+        raise ValueError(f'Missing entries: {sorted(expected-actual)}, unexpected: {sorted(actual-expected)}')
+
+    slots = build.RENDER_TARGETS.keys() | {15}
+    for path in entries:
+        source = path.read_text('utf8')
+        refs = include.findall(source)
+        if len(refs) != 1:
+            raise ValueError(f'{path.name}: expected exactly one program include')
+        ref = refs[0]
+        family = re.match(r'[a-z]+', path.stem)[0]
+        if not ref.startswith(f'/program/{family}/') or ref.endswith('_cs.glsl') != (path.suffix == '.csh'):
+            raise ValueError(f'{path.name}: unexpected stage or entry path {ref}')
+        referenced.add(ref[1:])
+        check_slots(path.name, source, slots)
 
     for path in root.rglob('*.glsl'):
         rel = path.relative_to(root)
@@ -32,7 +49,13 @@ def check_shader_structure(root):
         if not re.fullmatch(r'[a-z][a-z0-9_]*(?:/[a-z][a-z0-9_]*)*\.glsl', rel.as_posix()):
             raise ValueError(f'{rel}: use lower_snake_case paths')
         # Ignore sample snippets, Iris directives and personal notes in comments.
-        code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', path.read_text('utf8'), flags=re.S)
+        source = path.read_text('utf8')
+        code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', source, flags=re.S)
+        check_slots(rel, code, slots)
+        for targets in re.findall(r'/\*\s*RENDERTARGETS:\s*(.*?)\*/', source):
+            outputs = [int(i) for i in targets.split(',')]
+            if len(set(outputs)) != len(outputs) or not slots.issuperset(outputs):
+                raise ValueError(f'{rel}: invalid RENDERTARGETS {targets}')
         main = re.search(r'\bvoid\s+main\s*\(\s*(?:void\s*)?\)\s*\{', code)
         if rel.parts[0] == 'program':
             if not main:
@@ -68,7 +91,7 @@ def validate(job):
 def check_lighting(reflection, props):
     # Compare both linked interfaces to the allocator, including array stride.
     size = int(re.search(r'^bufferObject\.1\s*=\s*(\d+)',props,re.M)[1])
-    assert size == (3+9+4+2+2+1+2)*16
+    assert size == (3+9+4+2+2+1+2+9)*16
     for label in ('setup1.csh','prepare1.csh','prepare2.csh','prepare5.csh','prepare5.csh no TAA'):
         for field, offset in [('lutMedium',336), ('lutUpdate',352)]:
             assert f'FrameBlock.{field}: offset {offset},' in reflection[label], label
@@ -76,45 +99,65 @@ def check_lighting(reflection, props):
         if label.startswith(('prepare5.csh','deferred2.csh')):
             assert re.search(rf'^FrameBlock: .*size {size}, .*binding 1,',info,re.M), label
             assert re.search(r'^FrameBlock\.skySH: offset 48, .*size 9, .*arrayStride 16,',info,re.M), label
+    options = (build.SOURCE / 'options.glsl').read_text('utf8')
+    for label in ('prepare5.csh', 'deferred2.csh'):
+        if not re.search(r'^#define SKY_CIRCUMSOLAR_SH\b', options, re.M):
+            assert 'FrameBlock.circumsolarSH:' not in reflection[label], label
+            continue
+        assert re.search(r'^FrameBlock\.circumsolarSH: offset 368, .*size 9, .*arrayStride 16,', reflection[label], re.M), label
     for slot, producer, consumer in (
-        (16,'prepare4_a','prepare5'), (16,'prepare4_a','prepare8'),
+        (16,'prepare4_a','prepare5'),
         (17,'prepare4_a','deferred2'), (5,'composite4','composite5'),
         (5,'composite_a','composite1'), (18,'composite_a','composite1'),
         (19,'deferred1','deferred2'), (21,'prepare4','deferred2'),
-        (22,'prepare8','deferred2'),
     ):
         assert f'colorimg{slot}:' in reflection[producer+'.csh']
         assert f'colortex{slot}:' in reflection[consumer+'.csh']
     # Check that the outputs are live and the matching sampler is bound downstream.
-    for name, producer, consumers in (
-        ('skyview','prepare3',('prepare4_a','composite_a','deferred2')),
-        ('env_brdf','setup2',('deferred2',)),
-    ):
-        assert re.search(rf'^image\.img_{name}\s*=\s*sampler_{name} ',props,re.M)
-        assert f'img_{name}:' in reflection[producer+'.csh']
-        for consumer in consumers:
-            assert f'sampler_{name}:' in reflection[consumer+'.csh']
+    assert 'img_skyview:' in reflection['prepare3.csh']
+    for consumer in ('prepare4_a', 'composite_a', 'deferred2'):
+        assert 'sampler_skyview:' in reflection[consumer + '.csh']
+    assert re.search(r'^image\.img_env_brdf\s*=\s*sampler_env_brdf ', props, re.M)
+    for suffix in ('', ' indirect'):
+        setup = reflection['setup2.csh' + suffix]
+        prefilter = reflection['prepare8.csh' + suffix]
+        assert ('img_env_brdf:' in setup) == bool(suffix)
+        for binding in ('colorimg16:', 'colortex16:'):
+            assert (binding in prefilter) == bool(suffix)
+        for direct in ('', ' direct'):
+            label = 'deferred2.csh' + direct + suffix
+            for binding in ('sampler_env_brdf:', 'colortex16:'):
+                assert (binding in reflection[label]) == bool(suffix), label
 
 
 def check_clouds(reflection,props):
     for name in ('prepare4_a.csh','prepare5.csh','prepare8.csh','composite_a.csh',
                  'deferred2.csh','gbuffers_water.fsh'):
         clear = reflection[name+' clear']
-        assert not re.search(r'color(?:tex|img)1[67]:',clear), name
+        assert not re.search(r'color(?:tex|img)17:', clear), name
+        assert ('colorimg16:' in clear) == (name == 'prepare8.csh'), name
+        if name != 'deferred2.csh':
+            assert 'colortex16:' not in clear, name
         assert 'cloudCoverageTex:' not in clear, name
         if name in ('prepare5.csh','prepare8.csh','gbuffers_water.fsh'):
-            assert 'sampler_skyview:' in clear and 'colortex16:' in reflection[name]
+            cloudy = reflection['prepare8.csh indirect' if name == 'prepare8.csh' else name]
+            assert 'sampler_skyview:' in clear and 'colortex16:' in cloudy
     assert 'image.img_skyview = sampler_skyview rgba rgba16f half_float false false 512 512' in props
     assert 'size.buffer.colortex19 = 0.25 0.25' in props
-    assert 'size.buffer.colortex22 = 72 480' in props
+    assert 'size.buffer.colortex16 = 144 480' in props
+    assert not re.search(r'^size.buffer.colortex(?:4|22) =', props, re.M)
+    assert 'bufferObject.3 = 1024' in props
+    for stage in ('composite2.csh', 'composite3.csh'):
+        assert re.search(r'^MeteringBlock: .*size 1024, .*binding 3,', reflection[stage], re.M)
     for mask in range(16):
         assert ('colorimg15:' in reflection[f'deferred2.csh vertex{mask}']) == bool(mask & 7)
         assert ('outVertexLight:' in reflection[f'gbuffers_terrain.fsh vertex{mask}']) == bool(mask & 7)
     # The shadow dispatch also covers two square environment tiles.
     sizes = [re.search(rf'^size\.buffer\.colortex{k} = (.+)$',props,re.M)[1].split()
              for k in (16,17)]
-    camera, height = map(int,sizes[0])
-    sea = height-camera
+    width, height = map(int, sizes[0])
+    sea, camera = 104, 136
+    assert width >= max(camera, 2 * 72) and height >= sea + camera + 2 * (48 + 72)
     w,h = map(int,sizes[1])
     assert 0 < sea <= camera and sea % 8 == camera % 8 == 0
     assert sea*sea + camera*camera <= w*h
@@ -358,13 +401,38 @@ def link_graphics(root, entries):
     return len(groups)
 
 
-def check_image_budget(root):
-    # All current optional image groups can be enabled together.
+def check_slots(path, source, slots):
+    for number in re.findall(r'\bcolor(?:tex|img)(\d+)\b', source):
+        if int(number) not in slots:
+            raise ValueError(f'{path}: unmapped color buffer {number}')
+
+
+def check_pack_layout(root):
+    entries = sorted((root/'world0').iterdir())
+    check_shader_structure(root, entries)
+    targets = build.RENDER_TARGETS
+    if 15 in targets or not set(targets) <= set(range(32)):
+        raise ValueError('Only C0–C31 are available, with C15 reserved for vertex lighting')
     props = (root/'shaders.properties').read_text('utf8')
-    count = len(re.findall(r'^\s*image\.', props, re.M))
-    if count > 16:
-        raise ValueError(f'Iris allows 16 custom images, found {count}')
-    return count
+    formats = (root/'lib/rt_formats.glsl').read_text('utf8')
+    actual = re.findall(r'const int colortex(\d+)Format\s*=\s*(\w+);', formats)
+    expected = [(str(i), rt.fmt) for i, rt in targets.items()] + [('15', 'RGBA32UI')]
+    if sorted(actual) != sorted(expected):
+        raise ValueError(f'Unexpected color buffer formats: {actual}')
+    sizes = re.findall(r'^size\.buffer\.colortex(\d+)\s*=\s*(.+)$', props, re.M)
+    if sorted(sizes) != sorted((str(i), rt.size) for i, rt in targets.items()):
+        raise ValueError(f'Unexpected color buffer sizes: {sizes}')
+
+    # All current optional image groups can be enabled together.
+    images = re.findall(r'^image\.(\w+)\s*=\s*(\w+)', props, re.M)
+    if len(images) > 16:
+        raise ValueError(f'Iris allows 16 custom images, found {len(images)}')
+    names = [rt.name for rt in targets.values()]
+    names.extend(re.findall(r'^customTexture\.(\w+)', props, re.M))
+    names.extend(name for pair in images for name in pair)
+    if len(names) != len(set(names)):
+        raise ValueError(f'Duplicate resources: {sorted({n for n in names if names.count(n) > 1})}')
+    return entries, len(images)
 
 
 def compile_programs():
@@ -372,8 +440,7 @@ def compile_programs():
     with TemporaryDirectory() as temp:
         root = Path(temp)/'shaders'
         build.build(root)
-        count = check_image_budget(root)
-        entries = sorted((root/'world0').iterdir())
+        entries, count = check_pack_layout(root)
         jobs = [(STAGES[p.suffix[1:]], expand(root, p), p.name) for p in entries]
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             for _ in pool.map(validate, jobs):
@@ -387,22 +454,11 @@ def main():
     with TemporaryDirectory() as temp:
         root=Path(temp)/'shaders'
         build.build(root)
-        check_image_budget(root)
-        check_shader_structure(root)
+        entries, _ = check_pack_layout(root)
         for name,stride in [('direction',8),('color',4)]:
             assert (root/f'textures/star_{name}.dat').stat().st_size==stride*512**2
         assert (root/'textures/phase_lut.dat').stat().st_size == 1024*4*2
         assert (root/'textures/sunset_hue.dat').stat().st_size == 256*2
-        entries=sorted((root/'world0').iterdir())
-        baseline={f'gbuffers_{name}.{stage}' for name in build.GBUFFER_VARIANTS for stage in ('vsh','fsh')}
-        baseline.update({'deferred.csh','deferred1_a.csh','composite.csh','prepare4_a.csh','composite_a.csh','shadow.vsh','shadow.fsh','final.vsh','final.fsh'})
-        for prefix,count in (('setup',2),('prepare',8),('deferred',2),('composite',22)):
-            baseline.update(f'{prefix}{i}.csh' for i in range(1,count+1))
-        baseline.update(f'composite23.{ext}' for ext in ('vsh','gsh','fsh'))
-        baseline.update(('dh_terrain.vsh','dh_terrain.fsh'))
-        missing=baseline-{p.name for p in entries}
-        if missing:
-            raise ValueError(f'Missing baseline programs: {sorted(missing)}')
         jobs=[]
         for path in entries:
             text=expand(root,path)
@@ -411,6 +467,20 @@ def main():
                 jobs.append((stage, shader, variant+' '+path.name))
             assert '{{' not in text
             jobs.append((stage,text,path.name))
+            if path.name in ('gbuffers_water.fsh', 'gbuffers_entities_translucent.fsh', 'deferred2.csh'):
+                per_pixel = text.replace('//#define ATM_PER_PIXEL_VIEW', '#define ATM_PER_PIXEL_VIEW')
+                per_pixel = per_pixel.replace('//#define ATM_PER_PIXEL_LIGHT', '#define ATM_PER_PIXEL_LIGHT')
+                jobs.append((stage, per_pixel, 'perPixel ' + path.name))
+            if path.name in ('setup2.csh', 'prepare8.csh', 'deferred2.csh'):
+                indirect = text.replace('//#define LIGHTING_INDIRECT_SPECULAR', '#define LIGHTING_INDIRECT_SPECULAR')
+                jobs.append((stage, indirect, path.name + ' indirect'))
+                if path.name == 'deferred2.csh':
+                    for source, suffix in ((text, ''), (indirect, ' indirect')):
+                        direct = source.replace('//#define LIGHTING_DIRECT_SPECULAR', '#define LIGHTING_DIRECT_SPECULAR')
+                        assert direct != source
+                        jobs.append((stage, direct, path.name + ' direct' + suffix))
+                # Keep the existing cloud, shadow and vertex variants at full binding pressure.
+                text = indirect
             if path.name in ('prepare1.csh','prepare2.csh','prepare5.csh'):
                 dynamic = re.sub(r'^#define AEROSOL_DENSITY_MULT .*$', 'uniform float AEROSOL_DENSITY_MULT;', text, flags=re.M)
                 jobs.append((stage,dynamic,path.name+' dynamic aerosol'))
@@ -535,7 +605,7 @@ def main():
         check_dispatch(root,props)
         linked = link_graphics(root,entries)
         print(len(entries),'entries,',len(jobs),'compilations passed,',linked,'graphics links,',
-              'lighting interfaces OK,',len(build.RT_LIST),'RTs')
+              'lighting interfaces OK,',len(build.RENDER_TARGETS),'mapped RTs (+ optional C15)')
         print(*re.findall(r'^(?:bufferObject|image)\..*',props,re.M),sep='\n')
 
 

@@ -7,9 +7,15 @@
 #include "/lib/lighting/contact_shadow.glsl"
 #endif
 #include "/lib/utility/noise.glsl"
+struct ShadowVisibility
+{
+    float direct;
+    float mappedOcclusion;
+};
+
 // Outside the mapped region, sky access is the only available occlusion
 // signal. Fade the last 10% to avoid a hard cutoff at the caster distance.
-float directVisibility(vec3 viewPosition, vec3 worldNormal, float skylight, ivec2 pixel)
+ShadowVisibility directVisibility(vec3 viewPosition, vec3 worldNormal, float skylight, ivec2 pixel)
 {
     vec4 feet = gbufferModelViewInverse*vec4(viewPosition,1.0);
     vec4 clip = shadowProjection*(shadowModelView*feet);
@@ -17,11 +23,13 @@ float directVisibility(vec3 viewPosition, vec3 worldNormal, float skylight, ivec
     float extent = max(length(viewPosition)/shadowDistance,max(length(ndc.xy),abs(ndc.z)));
     float coverage = 1.0-smoothstep(0.9,1.0,extent);
     float noise = interleavedGradientNoise(vec2(pixel)+0.5);
+    float mappedOcclusion = 0.0;
     float visibility = skylight;
     if (coverage > 0.0)
     {
         ShadowReceiver r = shadowReceiver(clip,worldNormal);
         float mapped = filteredShadow(r,2.0*PI*noise,frameBlock.directDirection.w);
+        mappedOcclusion = coverage * (1.0 - mapped);
         visibility = mix(skylight,mapped,coverage);
     }
 #if defined(SHADOW_CONTACT) && !defined(FORWARD_DEPTH_WRITE)
@@ -33,6 +41,6 @@ float directVisibility(vec3 viewPosition, vec3 worldNormal, float skylight, ivec
         visibility = min(visibility,contact);
     }
 #endif
-    return visibility;
+    return ShadowVisibility(visibility, mappedOcclusion);
 }
 #endif

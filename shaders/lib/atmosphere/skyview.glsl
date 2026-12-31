@@ -5,9 +5,14 @@
 // Two vertically stacked skies. Longitude is relative to the solar meridian,
 // so a single half-plane covers both hemispheres. Concentrate rows at the limb.
 const ivec2 SKY_SIZE = ivec2({{IMG_SKYVIEW_SIZE_X}}, {{IMG_SKYVIEW_SIZE_Y}}/2);
+float skyAltitudeKm(int layer, float cameraKm)
+{
+    return layer == 0 ? MIN_ALTITUDE_KM : cameraKm;
+}
+
 float skyAltitudeKm(int layer)
 {
-    return layer == 0 ? MIN_ALTITUDE_KM : cameraAltitudeKm();
+    return skyAltitudeKm(layer, cameraAltitudeKm());
 }
 
 // The sign of the difference of squared distances to the two capture

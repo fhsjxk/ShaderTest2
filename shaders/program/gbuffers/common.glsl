@@ -92,6 +92,7 @@ void main()
 
 // SHADER_VERT
 #ifdef SHADER_VERT
+#include "/lib/lighting/lightmap.glsl"
 #include "/lib/prelude.glsl"
 
 #ifdef GBUFFER_TERRAIN
@@ -151,7 +152,7 @@ void main()
     #endif
 
     // Legacy lightmap response, ordered block light, sky access, vertex AO.
-    lightmapAO.rg = pow(clamp(gl_MultiTexCoord1.xy / 240.0, 0.0, 1.0), vec2(2.2));
+    lightmapAO.rg = vanillaLightmap(gl_MultiTexCoord1.xy);
     lightmapAO.b = pow(gl_Color.a, 2.2);
 }
 #endif

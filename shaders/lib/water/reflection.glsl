@@ -1,28 +1,18 @@
 #ifndef WATER_REFLECTION
 #define WATER_REFLECTION
-#include "/lib/atmosphere/skyview.glsl"
 #include "/lib/atmosphere/transmittance.glsl"
 #include "/lib/atmosphere/sun_disc.glsl"
 #include "/lib/celestial/lunar_disc.glsl"
-#ifdef CLOUD_PROTOTYPE
-#include "/lib/clouds/environment.glsl"
-uniform sampler2D {{RT_CLOUD_ENV}};
-#else
-uniform sampler2D sampler_skyview;
-#endif
+#include "/lib/lighting/raw_environment.glsl"
 uniform sampler2D sampler_transmit_lut;
 #include "/lib/universal/buffers.glsl"
 
 vec3 reflectedSky(vec3 ray, int layer)
 {
-    if (ray.y < 0.0) layer = 1;
+    layer = reflectionLayer(ray, layer);
     vec3 sun = frameBlock.sunDirection.xyz;
-    float h = layer == 0 ? MIN_ALTITUDE_KM : frameBlock.sunDirection.w;
-    #ifdef CLOUD_PROTOTYPE
-    vec4 env = cloudEnvironment({{RT_CLOUD_ENV}},ray,layer);
-    #else
-    vec4 env = vec4(sampleSkyViewLUT(sampler_skyview,ray,sun,h,layer),1);
-    #endif
+    float h = skyAltitudeKm(layer, frameBlock.sunDirection.w);
+    vec4 env = sampleRawEnvironment(ray, layer, sun, h);
     vec4 trans = beam(sampler_transmit_lut,h,ray.y);
     vec3 moon = frameBlock.moonDirection.xyz;
     vec3 discs = visibleSunDisc(ray,sun,trans)+lunarBackground(ray,moon,trans,vec3(0));

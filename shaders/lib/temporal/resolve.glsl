@@ -18,7 +18,7 @@ float temporalDepth(ivec2 pixel, ivec2 size, float terrainDepth)
     return abs(length(view) + path) <= max(0.02, -path * 0.002) ? view.z : 0.0;
 }
 
-// One scene unit is the compression knee. Keep hue through HDR blending.
+// Compression is only for neighbourhood statistics and clipping.
 vec3 compressTemporal(vec3 c)
 {
     c = max(c, vec3(0));
@@ -43,6 +43,8 @@ vec4 gatherHistory(vec3 previous, ivec2 size)
     vec4 wy = cubicWeights(f.y);
     vec4 core = vec4(0);
     vec4 lobes = vec4(0);
+    vec3 coreMin = vec3(HALF_MAX);
+    vec3 coreMax = vec3(0);
     float tolerance = max(0.025, abs(previous.z) * 0.008);
     for (int y = -1; y <= 2; ++y)
     {
@@ -55,14 +57,21 @@ vec4 gatherHistory(vec3 previous, ivec2 size)
             vec4 h = previousTexel(tap);
             if (h.a * previous.z <= 0.0 || abs(h.a - previous.z) > tolerance) continue;
             if (any(isnan(h)) || any(isinf(h))) continue;
-            vec4 value = vec4(compressTemporal(h.rgb), 1.0) * w;
-            if (w > 0.0) core += value;
+            vec4 value = vec4(h.rgb, 1.0) * w;
+            if (w > 0.0)
+            {
+                core += value;
+                coreMin = min(coreMin, h.rgb);
+                coreMax = max(coreMax, h.rgb);
+            }
             else lobes += value;
         }
     }
     float coverage = core.a / ((wx.y + wx.z) * (wy.y + wy.z));
     vec4 total = coverage > 0.999 ? core + lobes : core;
-    return vec4(max(total.rgb / max(total.a, EPS), vec3(0)), min(coverage, 1.0));
+    if (coverage < 0.25) return vec4(0);
+    // Negative lobes must not ring above a glint or below its surroundings.
+    return vec4(clamp(total.rgb / total.a, coreMin, coreMax), min(coverage, 1.0));
 }
 
 vec3 toYCoCg(vec3 rgb)
@@ -104,12 +113,14 @@ vec3 clipHistory(vec3 history, vec3 centre, ivec2 pixel, ivec2 size, float gamma
     }
     vec3 mean = sum / 9.0;
     vec3 sigma = sqrt(max(squareSum/9.0 - mean*mean,vec3(0)));
-    lo = max(0.5 * (lo + crossLo), mean - gamma * sigma);
-    hi = min(0.5 * (hi + crossHi), mean + gamma * sigma);
+    // A stable subpixel highlight may be the only bright tap in the box.
+    lo = min(centre, max(0.5 * (lo + crossLo), mean - gamma * sigma));
+    hi = max(centre, min(0.5 * (hi + crossHi), mean + gamma * sigma));
+    if (all(greaterThanEqual(history, lo)) && all(lessThanEqual(history, hi))) return history;
     vec3 mid = 0.5*(lo+hi);
     vec3 delta = history-mid;
     vec3 ratio = abs(delta) / max(0.5*(hi-lo),vec3(EPS));
-    return mid + delta / max(1.0,max(ratio.x,max(ratio.y,ratio.z)));
+    return clamp(mid + delta / max(1.0, max(ratio.x, max(ratio.y, ratio.z))), lo, hi);
 }
 
 vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity)
@@ -126,12 +137,13 @@ vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity)
     vec4 history = gatherHistory(previous, size);
     if (history.a < 0.25) return current.rgb;
 
-    vec3 compressed = compressTemporal(current.rgb);
-    vec3 centre = toYCoCg(compressed);
-    vec3 old = toYCoCg(history.rgb);
+    vec3 centre = toYCoCg(compressTemporal(current.rgb));
+    vec3 old = toYCoCg(compressTemporal(history.rgb));
     float gamma = mix(0.75, 1.25, smoothstep(2.0, 48.0, depth));
     vec3 clipped = clipHistory(old, centre, pixel, size, gamma);
-    float change = abs(old.x - centre.x) / max(old.x + centre.x, EPS);
+    float nowY = toYCoCg(current.rgb).x;
+    float oldY = toYCoCg(history.rgb).x;
+    float change = abs(oldY - nowY) / max(oldY + nowY, EPS);
     vec2 offset = abs(2.0 * fract(previous.xy * vec2(size)) - 1.0);
     float feedback = TAA_HISTORY_WEIGHT * history.a;
     feedback *= 1.0 - 0.25 * max(offset.x, offset.y);
@@ -139,9 +151,18 @@ vec3 resolveTemporal(ivec2 pixel, ivec2 size, vec4 current, out vec2 velocity)
     feedback *= 1.0 - 0.5 * smoothstep(1.0, 24.0, length(velocity));
     // Surface motion excludes the animated normal and reflected geometry.
     if (water) feedback = min(feedback, 0.65);
-    // Karis, High Quality Temporal Supersampling, p. 20. YCoCg Y is
-    // the shared luma for both transforms. Clamp RGB only after expansion.
-    vec3 result = mix(centre, clipped, feedback);
-    return max(fromYCoCg(result), vec3(0)) / max(1.0 - result.x, 1.0 / HALF_MAX);
+    // Keep a little smoothing on new glints. Reject vanished glints faster.
+    // Thresholds are in unexposed scene units, independent of bloom settings.
+    float highlight = smoothstep(1.0, 4.0, max(nowY, oldY));
+    float reactive = highlight * smoothstep(0.35, 0.90, change);
+    feedback *= 1.0 - reactive * (oldY > nowY ? 1.0 : 0.5);
+
+    // Avoid an HDR round trip for in-bounds history, especially near Y = 1.
+    vec3 linearHistory = history.rgb;
+    if (any(notEqual(clipped, old)))
+    {
+        linearHistory = max(fromYCoCg(clipped), vec3(0)) / max(1.0 - clipped.x, 1.0 / HALF_MAX);
+    }
+    return mix(current.rgb, linearHistory, feedback);
 }
 #endif

@@ -61,7 +61,16 @@ vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude)
         integrateAir(lut,sun,phase,p+v*(0.5*(start+end)),end-start,T,direct,diffuse);
         start = end;
     }
-    // No Lambertian planet in the sky background: terrain and water own the surface.
+    // Neutral, diffuse planet for rays that hit sea level. Terrain and water
+    // continue to provide their own surface shading in the scene.
+    if (altitude >= 0.0 && v.y < horizonCos(altitude))
+    {
+        vec3 groundNormal = normalize(p + v * limits.y);
+        float NoL = max(dot(groundNormal, sun), 0.0);
+        float NoV = dot(groundNormal, v);
+        const vec4 PLANET_ALBEDO = vec4(0.3, 0.25, 0.15, 0.0);
+        direct += T * beam(lut, 0.0, NoL) * (PLANET_ALBEDO * INV_PI * NoL) * (1.0 + NoV)/* Shadow sim */;
+    }
     return SUN_IRRADIANCE*projectLight(direct+diffuse);
 }
 #endif

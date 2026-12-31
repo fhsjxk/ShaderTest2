@@ -2,6 +2,24 @@
 #define LIGHTING_ENVIRONMENT_MAP
 #include "/lib/prelude.glsl"
 
+// Independent cloud and prefiltered sky tiles retain their original borders.
+const ivec2 ENVIRONMENT_ATLAS_SIZE = ivec2({{RT_ENVIRONMENT_SIZE_X}}, {{RT_ENVIRONMENT_SIZE_Y}});
+
+// C16 rows: raw hemispheres first, then two 2x2 GGX grids.
+const int CLOUD_SEA_SIDE = 104;
+const int CLOUD_CAMERA_SIDE = 136;
+const int ENVIRONMENT_RAW_ROWS = CLOUD_SEA_SIDE + CLOUD_CAMERA_SIDE;
+const int SPEC_LAYERS = 4;
+const int SPEC_SEA_SIDE = 48;
+const int SPEC_CAMERA_SIDE = 72;
+
+// Sea level only covers the upper hemisphere. A reflected ray can switch
+// captures, but a convolution must keep its original integration domain.
+int reflectionLayer(vec3 direction, int nearestLayer)
+{
+    return direction.y < 0.0 ? 1 : nearestLayer;
+}
+
 // Artistic sky leak suppression. Input is interpolated (sky level / 15)^2.2,
 // before vertex AO. Level 14 retains about 9%, level 13 less than 1%.
 float skyReflectionWeight(float skylight)

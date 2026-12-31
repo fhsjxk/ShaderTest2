@@ -7,7 +7,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "/lib/atmosphere/medium.glsl"
 uniform mat4 gbufferModelViewInverse;
 uniform vec3 shadowLightPosition;
-layout(rgba16f) uniform writeonly image2D {{RT_CLOUD_ENV_IMG}};
+layout(rgba16f) uniform writeonly image2D {{RT_ENVIRONMENT_IMG}};
 layout(r16f) uniform writeonly image2D {{RT_CLOUD_SHADOW_IMG}};
 const ivec3 workGroups = ivec3(24,24,1);
 
@@ -23,7 +23,7 @@ void main()
     const int seaGroups = (CLOUD_SEA_SIDE/8)*(CLOUD_SEA_SIDE/8);
     int layer = group < seaGroups ? 0 : 1;
     group -= layer*seaGroups;
-    int side = layer == 0 ? CLOUD_SEA_SIDE : CLOUD_ENV_SIZE.x;
+    int side = layer == 0 ? CLOUD_SEA_SIDE : CLOUD_CAMERA_SIDE;
     int width = side/8;
     if (group >= width*width) return;
     pixel = ivec2(group%width,group/width)*8+ivec2(gl_LocalInvocationID.xy);
@@ -38,7 +38,7 @@ void main()
     AirSample air = sampleAir(max(0.0,airHeight+0.5*d*dir.y));
     vec3 airT = projectTransmission(exp(-air.extinction*d));
     vec3 result = sky + airT*(cloud.radiance-(1.0-cloud.transmittance)*sky);
-    imageStore({{RT_CLOUD_ENV_IMG}},pixel,vec4(guardHalf(result),cloud.transmittance));
+    imageStore({{RT_ENVIRONMENT_IMG}},pixel,vec4(guardHalf(result),cloud.transmittance));
 }
 #else
 const ivec3 workGroups = ivec3(1,1,1);

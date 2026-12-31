@@ -23,20 +23,20 @@
 | C2 | colortex2，RGBA16F | 方块光、天空光、顶点 AO、地形水膜与积水。DH 用 A 的负值记录径向距离（km）。延迟光照后复用 RGB 记录水面路径 |
 | G | C0、C1、C2 | 记录材质的三张图。游戏深度缓冲单独通过 depthtex0 读取 |
 | C3 | colortex3，RGBA16F | 保存线性 HDR 场景，透明阶段混入水面。延迟光照后 A 为可累积地形正深度，0 表示拒绝历史 |
-| C4 | colortex4，RG16F | 宽高各为屏幕 1/32，保存对数亮度及中心权重 |
+| C4、C22 | 空槽 | 保留其他附件编号 |
 | C5…C14 | colortex5…14，RGBA16F | 10 层 Bloom。C5 此前依次保存 GTAO 和体积贡献，composite2_a 读取其透射率后才开始 Bloom |
 | C15（可选） | colortex15，RGBA32UI | 地形顶点光照经插值后写入，deferred2 按像素读取。只开高度选择不需要 C15 |
-| C16 | colortex16，RGBA16F，136 × 240 | 含云双高度环境图，prepare4_a → prepare5、prepare8 和水面 |
+| C16 | colortex16，RGBA16F，144 × 480 | 原始双高度环境供 SH、水面和 prepare8 读取，GGX 区供 deferred2 读取 |
 | C17 | colortex17，R16F，192 × 192 | 云影，prepare4_a → deferred2 和 composite_a |
 | C18 | colortex18，RG16F，宽高各半 | 体积距离，composite_a → composite1 |
 | C19 | colortex19，RGBA16F，宽高各 1/4 | 屏幕天空回退，deferred1 → deferred2 |
 | C20 | colortex20，R8，全分辨率 | 水底直射占比，deferred2 → gbuffers_water |
 | C21 | colortex21，RGBA16F，0.154 × 0.83 倍屏幕尺寸 | 空气透视网格，prepare4 → 延迟光照、水面和体积积分 |
-| C22 | colortex22，RGBA16F，72 × 480 | 预过滤天空，prepare8 → deferred2 |
 | velocity | img_velocity，RG16F，全尺寸 | 地形像素位移，composite → final 运动诊断 |
 | C23 | colortex23，RGBA16F，宽高各半 | 太阳鬼影，composite23 → final |
 | C24 | colortex24，RGBA16F，1024×512 | 左半月面辐亮度，右半太阳透射剪影 |
 | 场景 S | 体积合成后的 C3 | 统一供测光、Bloom 首层和最终显示读取，颜色未曝光 |
+| SSBO 3 | MeteringBlock，1024 字节 | 128 组加权对数亮度和与权重和，逐帧覆盖 |
 | SSBO 0 / 1 / 2 | ExposureBlock / FrameBlock / StarBins | 曝光、照明与相机状态、星表分桶 |
 
 自定义图像用短名表示。例如 `skyview` 写入时叫 `img_skyview`，读取时叫 `sampler_skyview`，两者指向同一份数据。资源尺寸和开关见 [shaders.properties](../shaders/shaders.properties) 与 [options.glsl](../shaders/options.glsl)。点击下表程序名可以打开实际源码。
@@ -61,12 +61,14 @@
 | [prepare2](../shaders/program/prepare/multiscat_cs.glsl) | transmit_lut、介质剖面、海洋地面反照率 | 读 SSBO 1 选择相位，每组 32 条镜像代表射线并行归约，同步写完整介质与气溶胶反馈 | multiscat，32×64，上下各 32×32 → prepare3、4 和屏幕天空积分 |
 | [prepare3](../shaders/program/prepare/skyview_cs.glsl) | 前两张表、气溶胶波瓣 phaseLutTex、太阳方向、相机海拔 | 积分两种观察高度的晴空，不画日盘、星点和云 | skyview，512×512，海平面与相机各占 256 行 → 云、背景、晴空照明与水面 |
 | [prepare4](../shaders/program/prepare/froxel_cs.glsl) | 透射、多散射、相位表、视图和投影逆矩阵、太阳方向和海拔 | 沿视锥射线积分晴空大气，到海平面以下 5 km 或大气出口 | froxel，横向单次散射、多重散射、透射率三列，纵向 16 层 → composite_a、deferred2、水面 |
-| [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) | skyview、透射表、覆盖贴图、噪声、风场时间、天气、相机和主光方向 | 临时云原型。算低频含云环境，同时估算地面云影 | C16，136×240，海平面 104² 上半球和相机 136² 全球 → prepare5、8 和水。C17，192×192 R16F → deferred2、composite_a |
-| [prepare5](../shaders/program/prepare/frame_constants_cs.glsl) | 相机层含云环境、透射表、Iris 日月方向、相机前后帧与历史标记、可选游戏时间 | 将天空投影到 9 个球谐系数，选当前投影光，计算照度、角半径、TAA 抖动与历史有效性 | SSBO 1，共 368 字节，含下一帧 LUT 调度、月亮方向、相机大气高度、太阳投影和云时钟 → 地形顶点、deferred、deferred1_a、deferred2、composite、composite_a、composite1、composite23、final |
+| [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) | skyview、透射表、覆盖贴图、噪声、风场时间、天气、相机和主光方向 | 临时云原型。算低频含云环境，同时估算地面云影 | C16 原始区，136×240，海平面 104² 上半球和相机 136² 全球 → prepare5、8 和水。C17，192×192 R16F → deferred2、composite_a |
+| [prepare5](../shaders/program/prepare/frame_constants_cs.glsl) | 相机层含云环境、透射表、Iris 日月方向、相机前后帧与历史标记、可选游戏时间 | 将全天空及可选环日亮区各投影到 9 个 RGB 球谐系数，选当前投影光，计算照度、角半径、TAA 抖动与历史有效性 | SSBO 1，共 512 字节，含下一帧 LUT 调度、月亮方向、相机大气高度、太阳投影和云时钟 → 地形顶点、deferred、deferred1_a、deferred2、composite、composite_a、composite1、composite23、final |
 | [prepare6](../shaders/program/prepare/star_clear_cs.glsl) | 星表分桶尺寸 | 清空每个屏幕分块的链表头 | SSBO 2 的 heads → prepare7 |
 | [prepare7](../shaders/program/prepare/star_project_cs.glsl) | 星方向和颜色表、太阳方向、相机矩阵、屏幕尺寸、清空后的 heads | 投影星点，按覆盖范围建立分块索引 | SSBO 2 的 records、heads、links → deferred2 |
-| [prepare8](../shaders/program/prepare/sky_specular_cs.glsl) | 海平面和相机两层含云环境或晴空 skyview、GGX 重要性采样 | 为不同粗糙度预过滤天空，每个方向取 64 个样本 | sky_specular，72×480，海平面四层 48²，相机四层 72² → deferred2 |
+| [prepare8](../shaders/program/prepare/sky_specular_cs.glsl) | 海平面和相机两层含云环境或晴空 skyview、GGX 重要性采样 | 为不同粗糙度预过滤天空，每个方向取 64 个样本 | C16 预过滤区，144×240，海平面四层 48²，相机四层 72² → deferred2 |
 | [prepare9](../shaders/program/prepare/moon_cs.glsl) | moon.png、moon_n.png、帧日月方向 | 逐帧计算 Oren–Nayar 月面光照 | C24 左半 → deferred2、水面 |
+
+默认关闭环境镜面，setup2 和 prepare8 仅执行空工作组，C16 原始环境仍供球谐和水面使用。
 
 关掉临时云后，prepare4_a 只执行空工作组，composite_a 保留雾和水下积分。prepare5、prepare8 和水面改读晴空表。当前云内的多次散射用展宽波瓣近似，正式厚云的 HPVolumeCloud 扩散方案尚未接入。
 
@@ -76,7 +78,7 @@
 
 | 程序 | 输入 | 处理 | 输出 |
 |---|---|---|---|
-| [dh_terrain](../shaders/program/gbuffers/dh_terrain.glsl) | DH 顶点色、分类、光照、法线和可选纹理 | 在原版地形前写远景，按分类复用原版材质 | G，C2.a 为负距离 |
+| [dh_terrain](../shaders/program/dh/terrain.glsl) | DH 顶点色、分类、光照、法线和可选纹理 | 在原版地形前写远景，按分类复用原版材质 | G，C2.a 为负距离 |
 | [gbuffers_basic](../shaders/program/gbuffers/common.glsl) | 基础几何 | 仍走通用写入，未分出无纹理路径 | G |
 | [gbuffers_line](../shaders/program/gbuffers/common.glsl) | 线段几何 | 通用写入，未单独处理线条 | G |
 | [gbuffers_textured](../shaders/program/gbuffers/common.glsl) | 带纹理几何 | 通用写入 | G |
@@ -92,10 +94,10 @@
 | [gbuffers_spidereyes](../shaders/program/gbuffers/common.glsl) | 眼睛纹理 | 通用写入，未单独计算自发光 | G |
 | [gbuffers_hand](../shaders/program/gbuffers/common.glsl) | 第一人称手与物品 | 不参与 TAA | G |
 | [gbuffers_weather](../shaders/program/gbuffers/common.glsl) | 原版降水几何 | 配置关闭。地形湿润和雨滴仍读取天气信号 | 无 |
-| [gbuffers_entities_translucent](../shaders/program/gbuffers/translucent.glsl) | 玩家皮肤等半透明实体、entityColor、光照贴图、天空 SH 和阴影 | 前向漫射、受击颜色和透明度 | 混入 C3，清除历史深度 |
+| [gbuffers_entities_translucent](../shaders/program/gbuffers/translucent.glsl) | 玩家皮肤等半透明实体、entityColor、光照贴图、天空 SH、阴影、云影和 Froxel | 前向漫射、受击颜色和透明度 | 混入 C3，清除历史深度 |
 | [gbuffers_block_translucent](../shaders/program/gbuffers/translucent.glsl) | 半透明方块实体、贴图和光照 | 前向漫射 | 混入 C3，清除历史深度 |
 | [gbuffers_hand_water](../shaders/program/gbuffers/translucent.glsl) | 透明手持物和手部皮肤 | 前向漫射，诊断模式标红 | 混入 C3，清除历史深度 |
-| [gbuffers_water](../shaders/program/gbuffers/water.glsl) | 透明地形 ID、染色、图集、光照、opaque 快照、Froxel、环境表 | **在 deferred2 后**按 ID 分流。水面计算 SSR、双向菲涅耳、分段空气透视。使用 water_depth、直射占比和焦散贴图计算水下解析消光和水底焦散。玻璃按贴图 alpha 混合 | 水面替换 C3.rgb，玻璃混入 C3.rgb，均清零 A 以拒绝历史。水面同时写 C2.rgb → composite、composite_a、composite1 |
+| [gbuffers_water](../shaders/program/gbuffers/water.glsl) | 透明地形 ID、染色、图集、光照、opaque 快照、Froxel、环境表 | **在 deferred2 后**按 ID 分流。水面计算 SSR、双向菲涅耳、分段空气透视。使用 water_depth、直射占比和焦散贴图计算水下解析消光和水底焦散。玻璃按天光指数和方块光着色，在空气中合成空气透视后按贴图 alpha 混合 | 水面替换 C3.rgb，玻璃混入 C3.rgb，均清零 A 以拒绝历史。水面同时写 C2.rgb → composite、composite_a、composite1 |
 
 ## 4. 屏幕天空、地表照明与合成
 
@@ -109,19 +111,19 @@
 **deferred2 内部的三步**共用一次计算调度。
 
 1. **原版深度等于 1 且无 DH 地形**。[天空分支](../shaders/lib/deferred/sky.glsl)取相机高度的 skyview 或备用 sky。默认 RGB 路径对天空做一维色相修正。星点取 SSBO 2，按 moonPosition 定位月盘，读取 C24 左半的已照明月盘，遮住背后的星点。星点和日月盘按方向乘空气透射率。
-2. **原版深度小于 1 或存在 DH 地形**。[地表分支](../shaders/lib/deferred/opaque.glsl)还原位置并线性化底色，计算可见的直射光后调用[地表光照](../shaders/lib/lighting/surface.glsl)。日月直射使用 shadowtex1 和 C17，天空漫射按 GTAO 的 Bent Normal 求球谐，镜面反射用 sky_specular 和 env_brdf，方块光单独计入。水下按连续水段计算焦散和解析消光，出水界面由前向阶段重新合成。在空气中使用 [Froxel](../shaders/lib/atmosphere/aerial.glsl) 合成空气透视。
+2. **原版深度小于 1 或存在 DH 地形**。[地表分支](../shaders/lib/deferred/opaque.glsl)还原位置并线性化底色，计算可见的直射光后调用[地表光照](../shaders/lib/lighting/surface.glsl)。日月直射使用 shadowtex1 和 C17，天空漫射按 GTAO 的 Bent Normal 求球谐，开启环境镜面后使用 sky_specular 和 env_brdf，方块光单独计入。水下按连续水段计算焦散和解析消光，出水界面由前向阶段重新合成。在空气中使用 [Froxel](../shaders/lib/atmosphere/aerial.glsl) 合成空气透视。
 3. **两个分支都执行**。写入 C3 和不透明快照，随后由 gbuffers_water 绘制透明界面。屏幕云留给体积阶段。
 
 ## 5. 时域与曝光
 
 | 程序 | 输入 | 处理 | 输出 → 谁读 |
 |---|---|---|---|
-| [composite](../shaders/program/post/taa_cs.glsl) | 透明绘制后的 C3、C2.r、depthtex0、SSBO 1、前一帧历史、投影矩阵和帧号 | 地形与水面重投影，历史 A 为正地形视深、负水面视深或零（无效），输出 velocity，逐点检查历史深度，用当前 3×3 邻域限制历史颜色后混合。无效像素直接使用当前帧 | 偶数帧写 taa_even，奇数帧写 taa_odd，均全分辨率 RGBA16F。更新 SSBO 1 完成标记 → composite1 和下一帧 |
-| [composite_a](../shaders/program/volume/integrate_cs.glsl) | opaque、C2、water_depth、Froxel、阴影、天空、云场、SSBO 1 | 屏幕宽高各半，积分体积光、指数高度雾、水下入散射和临时云 | C5 存有符号 RGB 与背景透射率，C18 存界面和代表距离 → composite1 |
-| [composite1](../shaders/program/volume/resolve_cs.glsl) | 半分辨率结果、opaque、C2、当前 TAA 或 C3、前帧体积历史、相机矩阵 | 深度感知重建，按介质与云风速重投影，限制历史并合成 | 体积与距离历史按奇偶交替写入。C3 → 场景 S，详见[体积路径](pipeline.md#共享体积路径) |
-| [composite2](../shaders/program/post/exposure/measure_cs.glsl) | 场景 S | 每格取 4×4 个样本，逐个取 log₂ 后平均并计算中心权重 | C4.r 为对数亮度，C4.g 为权重 → composite3 |
-| [composite2_a](../shaders/program/post/solar_mask_cs.glsl) | 太阳位置、投影、depthtex0、可选 DH opaque、透射表与可选 C5 | 将日盘投影到屏幕，按遮挡与透射生成剪影 | C24 右半 → composite23、final |
-| [composite3](../shaders/program/post/exposure/adapt_cs.glsl) | C4、旧曝光、帧间隔 | 对数域归约、限制自动增益并叠加 EV 补偿。强度为零时直接设置固定增益 | SSBO 0 更新曝光 → composite4、final 和下一帧 |
+| [composite](../shaders/program/composite/taa_cs.glsl) | 透明绘制后的 C3、C2.r、depthtex0、SSBO 1、前一帧历史、投影矩阵和帧号 | 地形与水面重投影，历史 A 为正地形视深、负水面视深或零（无效），输出 velocity，逐点检查历史深度，用当前 3×3 邻域限制历史颜色后混合。无效像素直接使用当前帧 | 偶数帧写 taa_even，奇数帧写 taa_odd，均全分辨率 RGBA16F。更新 SSBO 1 完成标记 → composite1 和下一帧 |
+| [composite_a](../shaders/program/composite/volume_integrate_cs.glsl) | opaque、C2、water_depth、Froxel、阴影、天空、云场、SSBO 1 | 屏幕宽高各半，积分体积光、指数高度雾、水下入散射和临时云 | C5 存有符号 RGB 与背景透射率，C18 存界面和代表距离 → composite1 |
+| [composite1](../shaders/program/composite/volume_resolve_cs.glsl) | 半分辨率结果、opaque、C2、当前 TAA 或 C3、前帧体积历史、相机矩阵 | 深度感知重建，按介质与云风速重投影，限制历史并合成 | 体积与距离历史按奇偶交替写入。C3 → 场景 S，详见[体积路径](pipeline.md#共享体积路径) |
+| [composite2](../shaders/program/composite/exposure_measure_cs.glsl) | 场景 S | 每格取 4×4 个样本，逐个取 log₂ 后平均并计算中心权重 | SSBO 3 局部归约结果 → composite3 |
+| [composite2_a](../shaders/program/composite/solar_mask_cs.glsl) | 太阳位置、投影、depthtex0、可选 DH opaque、透射表与可选 C5 | 将日盘投影到屏幕，按遮挡与透射生成剪影 | C24 右半 → composite23、final |
+| [composite3](../shaders/program/composite/exposure_adapt_cs.glsl) | SSBO 3、旧曝光、帧间隔 | 对数域归约、限制自动增益并叠加 EV 补偿。强度为零时直接设置固定增益 | SSBO 0 更新曝光 → composite4、final 和下一帧 |
 
 关闭 TAA 后 composite 只执行空工作组。[场景读取函数](../shaders/lib/post/scene.glsl)直接返回 C3，不再分配或读取两张历史图。测光只更新标量，不会把整张场景图改成已曝光颜色。
 
@@ -131,27 +133,27 @@
 
 | 程序 | 输入 | 处理 | 输出 | 尺寸 |
 |---|---|---|---|---|
-| [composite4](../shaders/program/post/bloom/downsample_cs.glsl) | 场景 S、SSBO 0 | 13 点降采样并应用曝光，默认保留全亮度 | C5 | 1/2 |
-| [composite5](../shaders/program/post/bloom/downsample_cs.glsl) | C5 | 13 点降采样 | C6 | 1/4 |
-| [composite6](../shaders/program/post/bloom/downsample_cs.glsl) | C6 | 13 点降采样 | C7 | 1/8 |
-| [composite7](../shaders/program/post/bloom/downsample_cs.glsl) | C7 | 13 点降采样 | C8 | 1/16 |
-| [composite8](../shaders/program/post/bloom/downsample_cs.glsl) | C8 | 13 点降采样 | C9 | 1/32 |
-| [composite9](../shaders/program/post/bloom/downsample_cs.glsl) | C9 | 13 点降采样 | C10 | 1/64 |
-| [composite10](../shaders/program/post/bloom/downsample_cs.glsl) | C10 | 13 点降采样 | C11 | 1/128 |
-| [composite11](../shaders/program/post/bloom/downsample_cs.glsl) | C11 | 13 点降采样 | C12 | 1/256 |
-| [composite12](../shaders/program/post/bloom/downsample_cs.glsl) | C12 | 13 点降采样 | C13 | 1/512 |
-| [composite13](../shaders/program/post/bloom/downsample_cs.glsl) | C13 | 13 点降采样 | C14 | 1/1024 |
-| [composite14](../shaders/program/post/bloom/upsample_cs.glsl) | C14 + 原 C13 | 上采样并加权平均 | C13 | 1/512 |
-| [composite15](../shaders/program/post/bloom/upsample_cs.glsl) | C13 + 原 C12 | 上采样并加权平均 | C12 | 1/256 |
-| [composite16](../shaders/program/post/bloom/upsample_cs.glsl) | C12 + 原 C11 | 上采样并加权平均 | C11 | 1/128 |
-| [composite17](../shaders/program/post/bloom/upsample_cs.glsl) | C11 + 原 C10 | 上采样并加权平均 | C10 | 1/64 |
-| [composite18](../shaders/program/post/bloom/upsample_cs.glsl) | C10 + 原 C9 | 上采样并加权平均 | C9 | 1/32 |
-| [composite19](../shaders/program/post/bloom/upsample_cs.glsl) | C9 + 原 C8 | 上采样并加权平均 | C8 | 1/16 |
-| [composite20](../shaders/program/post/bloom/upsample_cs.glsl) | C8 + 原 C7 | 上采样并加权平均 | C7 | 1/8 |
-| [composite21](../shaders/program/post/bloom/upsample_cs.glsl) | C7 + 原 C6 | 上采样并加权平均 | C6 | 1/4 |
-| [composite22](../shaders/program/post/bloom/upsample_cs.glsl) | C6 + 原 C5 | 上采样并加权平均 | C5 | 1/2 |
-| [composite23](../shaders/program/post/ghosts.glsl) | C24 第 9 级右侧太阳透射、太阳位置、投影与宽高比 | GS 生成七枚鬼影精灵，RGB 加法混合 | C23 | 1/2 |
-| [final](../shaders/program/post/final.glsl) | 场景 S、SSBO 0、C5、C23、C24、noisetex | 开启 TAA_MOTION_VIEW 时读取 velocity 显示运动。常规路径在 TAA 开启时可用 TAA_CAS 做对比度自适应锐化，再将场景乘曝光，合成 Bloom 和可选太阳光晕，按需施加暗角，再做色调映射、标准 sRGB 编码（关闭 TONEMAP_SRGB 时用 Gamma 2.2）和量化抖动 | 屏幕 SDR | 全尺寸 |
+| [composite4](../shaders/program/composite/bloom_downsample_cs.glsl) | 场景 S、SSBO 0 | 13 点降采样并应用曝光，默认保留全亮度 | C5 | 1/2 |
+| [composite5](../shaders/program/composite/bloom_downsample_cs.glsl) | C5 | 13 点降采样 | C6 | 1/4 |
+| [composite6](../shaders/program/composite/bloom_downsample_cs.glsl) | C6 | 13 点降采样 | C7 | 1/8 |
+| [composite7](../shaders/program/composite/bloom_downsample_cs.glsl) | C7 | 13 点降采样 | C8 | 1/16 |
+| [composite8](../shaders/program/composite/bloom_downsample_cs.glsl) | C8 | 13 点降采样 | C9 | 1/32 |
+| [composite9](../shaders/program/composite/bloom_downsample_cs.glsl) | C9 | 13 点降采样 | C10 | 1/64 |
+| [composite10](../shaders/program/composite/bloom_downsample_cs.glsl) | C10 | 13 点降采样 | C11 | 1/128 |
+| [composite11](../shaders/program/composite/bloom_downsample_cs.glsl) | C11 | 13 点降采样 | C12 | 1/256 |
+| [composite12](../shaders/program/composite/bloom_downsample_cs.glsl) | C12 | 13 点降采样 | C13 | 1/512 |
+| [composite13](../shaders/program/composite/bloom_downsample_cs.glsl) | C13 | 13 点降采样 | C14 | 1/1024 |
+| [composite14](../shaders/program/composite/bloom_upsample_cs.glsl) | C14 + 原 C13 | 上采样并加权平均 | C13 | 1/512 |
+| [composite15](../shaders/program/composite/bloom_upsample_cs.glsl) | C13 + 原 C12 | 上采样并加权平均 | C12 | 1/256 |
+| [composite16](../shaders/program/composite/bloom_upsample_cs.glsl) | C12 + 原 C11 | 上采样并加权平均 | C11 | 1/128 |
+| [composite17](../shaders/program/composite/bloom_upsample_cs.glsl) | C11 + 原 C10 | 上采样并加权平均 | C10 | 1/64 |
+| [composite18](../shaders/program/composite/bloom_upsample_cs.glsl) | C10 + 原 C9 | 上采样并加权平均 | C9 | 1/32 |
+| [composite19](../shaders/program/composite/bloom_upsample_cs.glsl) | C9 + 原 C8 | 上采样并加权平均 | C8 | 1/16 |
+| [composite20](../shaders/program/composite/bloom_upsample_cs.glsl) | C8 + 原 C7 | 上采样并加权平均 | C7 | 1/8 |
+| [composite21](../shaders/program/composite/bloom_upsample_cs.glsl) | C7 + 原 C6 | 上采样并加权平均 | C6 | 1/4 |
+| [composite22](../shaders/program/composite/bloom_upsample_cs.glsl) | C6 + 原 C5 | 上采样并加权平均 | C5 | 1/2 |
+| [composite23](../shaders/program/composite/ghosts.glsl) | C24 第 9 级右侧太阳透射、太阳位置、投影与宽高比 | GS 生成七枚鬼影精灵，RGB 加法混合 | C23 | 1/2 |
+| [final](../shaders/program/final/final.glsl) | 场景 S、SSBO 0、C5、C23、C24、noisetex | 开启 TAA_MOTION_VIEW 时读取 velocity 显示运动。常规路径在 TAA 开启时可用 TAA_CAS 做对比度自适应锐化，再将场景乘曝光，合成 Bloom 和可选太阳光晕，按需施加暗角，再做色调映射、标准 sRGB 编码（关闭 TONEMAP_SRGB 时用 Gamma 2.2）和量化抖动 | 屏幕 SDR | 全尺寸 |
 
 默认模式 0 用归一化 Bloom 与原图混合。模式 1 在 composite4 筛亮部，在 final 按层数还原总和并加到原图。两条路径只曝光一次。SDR 默认 ACES，可选 GT7 或保色高光压缩。太阳光晕和暗角默认关闭。
 

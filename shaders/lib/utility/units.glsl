@@ -1,15 +1,11 @@
 // Radiometric units
 //
-// One colour unit is a luminance of NITS_PER_UNIT cd/m². The scale is anchored
-// to a scene rather than to a display: for a clear morning, looking level across
-// a grassy plain with some trees and hills, almost every pixel comes out below
-// 1.0. That frame therefore already looks reasonable without auto exposure or
-// tone mapping, and only its brightest highlights clip.
-//
-// So 1.0 is "about the brightest ordinary sunlit surface", roughly 2*10^4 cd/m².
-// That is far above SDR white on purpose: the sun disc, the sky near the sun and
-// specular highlights all exceed it, and the extra range is what the HDR path
-// and the auto exposure are there for.
+// One colour unit is NITS_PER_UNIT cd/m². With the current 5000 cd/m² scale,
+// 1.0 scene unit corresponds to 5000 cd/m²; the historical 20000 cd/m² anchor
+// described a previous calibration and no longer matches this constant. This
+// scene scale remains independent of display white. The sun disc, bright sky,
+// and specular highlights can exceed 1.0 and use the HDR range before exposure
+// and tone mapping.
 //
 // Conversions:
 //   radiance      L [cd/m²]  -> L / NITS_PER_UNIT

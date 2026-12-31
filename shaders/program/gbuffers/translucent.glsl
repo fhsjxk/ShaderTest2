@@ -1,6 +1,7 @@
 #include "/lib/prelude.glsl"
 
 #ifdef SHADER_VERT
+#include "/lib/lighting/lightmap.glsl"
 uniform mat4 gbufferModelViewInverse;
 out vec2 textureUV;
 out vec4 vertexTint;
@@ -15,7 +16,7 @@ void main()
     viewPosition = view.xyz;
     textureUV = (gl_TextureMatrix[0]*gl_MultiTexCoord0).xy;
     vertexTint = gl_Color;
-    lightmap = pow(clamp(gl_MultiTexCoord1.xy/240.0,0.0,1.0),vec2(2.2));
+    lightmap = vanillaLightmap(gl_MultiTexCoord1.xy);
     worldNormal = mat3(gbufferModelViewInverse)*(gl_NormalMatrix*gl_Normal);
 }
 #endif

@@ -13,7 +13,6 @@ uniform vec3 cameraPositionFract;
 uniform ivec3 previousCameraPositionInt;
 uniform vec3 previousCameraPositionFract;
 uniform mat4 gbufferPreviousModelView;
-uniform mat4 gbufferPreviousProjection;
 
 #include "/lib/utility/sampling.glsl"
 // Called once by prepare5, before replacing the previous light direction.
@@ -28,14 +27,12 @@ void prepareTemporalCamera(mat4 inverseView, vec3 sun)
     mat4 toPreviousOrigin = inverseView;
     toPreviousOrigin[3].xyz += delta;
     mat4 previousView = gbufferPreviousModelView * toPreviousOrigin;
-    vec2 scale = vec2(gbufferProjection[0][0],gbufferProjection[1][1]);
-    vec2 oldScale = vec2(gbufferPreviousProjection[0][0],gbufferPreviousProjection[1][1]);
 
+    // FOV changes are handled by per-pixel reprojection into the previous frustum.
     bool valid = frameCounter > 0
               && all(equal(frameBlock.historyState,ivec4(frameCounter-1,size,mode)))
               && dot(delta,delta) < 8.0*8.0
               && previousView[2][2] > 0.7
-              && all(lessThan(abs(oldScale-scale),0.01*abs(scale)))
               && dot(sun,frameBlock.sunDirection.xyz) > 0.998
               && abs(rainStrength-frameBlock.temporal.w) < 0.15;
 

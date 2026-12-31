@@ -19,29 +19,29 @@
 
 ## shaders/lib/lighting/surface.glsl
 
-- [L45](../shaders/lib/lighting/surface.glsl#L45) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
-- [L47](../shaders/lib/lighting/surface.glsl#L47)　这些中文注释仅作开发的临时注释，最终构建不需要
-- [L62](../shaders/lib/lighting/surface.glsl#L62) · `block`　方块光照也是临时的
-- [L69](../shaders/lib/lighting/surface.glsl#L69) · 已完成　临时的值，后面使用球谐光或者ibl代替
-- [L88](../shaders/lib/lighting/surface.glsl#L88)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
-- [L95](../shaders/lib/lighting/surface.glsl#L95) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L96](../shaders/lib/lighting/surface.glsl#L96) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L97](../shaders/lib/lighting/surface.glsl#L97) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L98](../shaders/lib/lighting/surface.glsl#L98) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L99](../shaders/lib/lighting/surface.glsl#L99) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L102](../shaders/lib/lighting/surface.glsl#L102) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
-- [L104](../shaders/lib/lighting/surface.glsl#L104) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L105](../shaders/lib/lighting/surface.glsl#L105) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L106](../shaders/lib/lighting/surface.glsl#L106) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L107](../shaders/lib/lighting/surface.glsl#L107) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L108](../shaders/lib/lighting/surface.glsl#L108) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L92](../shaders/lib/lighting/surface.glsl#L92) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
+- [L94](../shaders/lib/lighting/surface.glsl#L94)　这些中文注释仅作开发的临时注释，最终构建不需要
+- [L105](../shaders/lib/lighting/surface.glsl#L105) · `block`　方块光照也是临时的
+- [L107](../shaders/lib/lighting/surface.glsl#L107) · 已完成　临时的值，后面使用球谐光或者ibl代替
+- [L135](../shaders/lib/lighting/surface.glsl#L135)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
+- [L144](../shaders/lib/lighting/surface.glsl#L144) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L145](../shaders/lib/lighting/surface.glsl#L145) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L146](../shaders/lib/lighting/surface.glsl#L146) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L147](../shaders/lib/lighting/surface.glsl#L147) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L148](../shaders/lib/lighting/surface.glsl#L148) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L151](../shaders/lib/lighting/surface.glsl#L151) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
+- [L153](../shaders/lib/lighting/surface.glsl#L153) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L154](../shaders/lib/lighting/surface.glsl#L154) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L155](../shaders/lib/lighting/surface.glsl#L155) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L156](../shaders/lib/lighting/surface.glsl#L156) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L157](../shaders/lib/lighting/surface.glsl#L157) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 
 ## shaders/lib/materials/vanilla.glsl
 
 - [L5](../shaders/lib/materials/vanilla.glsl#L5) · 已完成　这些值最终应该暴露给用户调整，所以迁移到shaders/options.glsl中
 - [L8](../shaders/lib/materials/vanilla.glsl#L8) · 已完成　临时
 - [L11](../shaders/lib/materials/vanilla.glsl#L11) · `VANILLA_ROUGHNESS` · 已完成　临时
-- [L14](../shaders/lib/materials/vanilla.glsl#L14) · `VANILLA_F0` · 已完成　临时
+- [L14](../shaders/lib/materials/vanilla.glsl#L14) · `fresnelDielectricF0` · 已完成　临时
 - [L16](../shaders/lib/materials/vanilla.glsl#L16) · 已完成　临时
 
 ## shaders/lib/stars/bins.glsl
@@ -50,7 +50,7 @@
 
 ## shaders/options.glsl
 
-- [L38](../shaders/options.glsl#L38)　选项后面的[1.0 1.25 1.5 1.75 2.0 2.5 3.0 4.0]应该允许程序化生成，在构建脚本中添加这个功能，允许选项密度指数级/幂级分布，以及高斯分布、smoothstep分布等
+- [L40](../shaders/options.glsl#L40)　选项后面的[1.0 1.25 1.5 1.75 2.0 2.5 3.0 4.0]应该允许程序化生成，在构建脚本中添加这个功能，允许选项密度指数级/幂级分布，以及高斯分布、smoothstep分布等
 
 ## shaders/program/deferred/lighting_cs.glsl
 
@@ -81,6 +81,6 @@
 
 ## shaders/program/gbuffers/water.glsl
 
-- [L30](../shaders/program/gbuffers/water.glsl#L30)　水实现完全是临时的，只是为了快速看到效果，需要完全重写
-- [L31](../shaders/program/gbuffers/water.glsl#L31)　水有两个渲染思路，前向渲染和延迟渲染，延迟渲染可以添加多个深度缓冲区已记录水的深度（可能会有多层水）
-- [L32](../shaders/program/gbuffers/water.glsl#L32)　使用波叠加还是法线扰动还是FFT？可以使用镶嵌着色器制作几何波浪？
+- [L28](../shaders/program/gbuffers/water.glsl#L28)　水实现完全是临时的，只是为了快速看到效果，需要完全重写
+- [L29](../shaders/program/gbuffers/water.glsl#L29)　水有两个渲染思路，前向渲染和延迟渲染，延迟渲染可以添加多个深度缓冲区已记录水的深度（可能会有多层水）
+- [L30](../shaders/program/gbuffers/water.glsl#L30)　使用波叠加还是法线扰动还是FFT？可以使用镶嵌着色器制作几何波浪？

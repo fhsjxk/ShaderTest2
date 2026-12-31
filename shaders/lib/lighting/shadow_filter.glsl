@@ -46,7 +46,9 @@ ShadowReceiver shadowReceiver(vec4 clip, vec3 normal)
     // covers residual rasterization error after per-tap plane correction.
     float footprint = r.texel*inversesqrt(abs(determinant(r.uvPerMeter)));
     float slope = dot(abs(r.depthGradient),vec2(r.texel));
-    r.bias = SHADOW_BIAS_SCALE*(0.06*footprint*r.depthPerMeter + 0.10*slope);
+    // Shift comparison depth toward the light without moving the PCF disc.
+    float offsetM = min(1.5 * footprint, 0.08);
+    r.bias = SHADOW_BIAS_SCALE * ((0.06 * footprint + offsetM) * r.depthPerMeter + 0.10 * slope);
     return r;
 }
 

@@ -1,11 +1,10 @@
 #ifndef WATER_OPTICS
 #define WATER_OPTICS
 #include "/lib/prelude.glsl"
+#include "/lib/bsdf/fresnel.glsl"
 
 // Air to liquid water, shared by puddles and the forward water surface.
 const float WATER_IOR = 1.333;
-const float WATER_R0 = (WATER_IOR - 1.0) / (WATER_IOR + 1.0);
-const float WATER_F0 = WATER_R0 * WATER_R0;
 
 // Vanilla temperate water tint (#3f76e4) when no interface supplies a biome.
 // Treat the tint as a reference transmission, not measured absorption data.
@@ -30,15 +29,15 @@ vec3 waterLightDirection(vec3 direction)
     return vec3(lateral.x, sqrt(max(0.0,1.0-dot(lateral,lateral))), lateral.y);
 }
 
-// Unpolarized power reflectance. The ratio is incident IOR / transmitted IOR.
 float waterFresnel(float cosI, bool submerged)
 {
-    float eta = submerged ? WATER_IOR : 1.0/WATER_IOR;
-    float sinT2 = eta*eta * max(0.0,1.0-cosI*cosI);
-    if (sinT2 >= 1.0) return 1.0;
-    float cosT = sqrt(1.0-sinT2);
-    float rs = (eta*cosI-cosT)/(eta*cosI+cosT);
-    float rp = (cosI-eta*cosT)/(cosI+eta*cosT);
-    return 0.5*(rs*rs+rp*rp);
+    return submerged ? fresnelDielectric(cosI, WATER_IOR, 1.0)
+                     : fresnelDielectric(cosI, 1.0, WATER_IOR);
+}
+
+// Light enters from air through a locally horizontal surface.
+float waterEntryTransmission(vec3 lightDirection)
+{
+    return 1.0 - waterFresnel(saturate(lightDirection.y), false);
 }
 #endif

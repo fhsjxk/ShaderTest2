@@ -13,6 +13,8 @@
 | `shaders/lib/universal/`、`utility/` | 跨阶段共享的缓冲区契约、通用数学和单位换算 | [buffers.glsl](../shaders/lib/universal/buffers.glsl) |
 | `tools/`、`docs/` | 离线生成与验证、实现说明与决策记录 | [静态检查](../tools/check_pack.py)、[管线](pipeline.md) |
 
+程序目录对应 Iris 入口族，如 composite_a 和 composite1 分别对应 composite/volume_integrate_cs.glsl 与 composite/volume_resolve_cs.glsl。算法领域放在文件名前缀，库仍按领域组织。
+
 依赖方向为生成入口 → 程序 → 领域模块 → 基础模块。禁止源码反向引用 `program/`，也禁止程序之间互相包含。每个库显式包含直接依赖，新库使用唯一的包含保护宏，避免循环引用和依赖包含顺序。优先用 `#include "/lib/..."`。
 
 判断函数归属时看它需要什么数据。比如地表着色需要解码后的材质、法线、视线和光照，因此属于 `lib/lighting/`。读取深度、处理 TAA 偏移和解码附件属于 `lib/deferred/`。线程越界判断、分支调度和最终写回留在入口。只服务于线程组归约或阶段输出的小函数可就近保留。拆分源码不要求新增 GPU Pass。
@@ -33,6 +35,9 @@
 遵循 [.editorconfig](../.editorconfig)，UTF-8、CRLF、四空格、文件末尾换行。GLSL 统一使用 Allman 风格。函数、结构体、接口块和控制流的左花括号独占下一行，与声明或控制语句对齐。右花括号后若有 else，另起一行。空函数也展开为两行花括号，二元运算与逗号留出空格。局部公式允许 `N`、`V`、`L`、`NoV`、`uv` 等通用记号。跨函数接口写清语义，如 `worldNormal`、`viewPosition`、`distanceKm`。避免用 `temp2`、`new`、`final2` 或无范围的 `common` 命名新模块。
 
 ## 3. 资源、配置与构建
+
+- 在 build.py 的 RENDER_TARGETS 中显式指定固定槽号。C4 和 C22 已退役，C15 留给可选顶点光照。BLOOM_CHAIN 从 C3 起步，C5–C14 同时决定各层尺寸和入口读写顺序。
+- 在 GBUFFER_VARIANTS 中明确指定 common、water、translucent 或新增源码名。缺少源码应直接报错。计算程序在 COMPUTE 中按 Iris 入口名映射到同族目录。
 
 - `options.glsl` 管用户选项，默认值应出现在候选列表中。`settings.glsl` 放引擎设置。领域内固定参数留在其所属模块。外部接口命名保持兼容。
 - 颜色附件在现有 RT 表中维护槽位与格式。自定义图像、贴图、SSBO 容量、混合和开关在 `shaders.properties` 中声明。共享缓冲布局只定义一次，校验偏移、步长和总字节数。
@@ -55,7 +60,7 @@
 改动完成后按顺序检查。
 
 1. 用 `git diff --check` 查看格式问题，核对未跟踪文件和已有用户改动。
-2. 日常运行 `python -B tools/check_pack.py --programs`，在临时目录构建并编译默认程序入口。需要核查架构、变体、链接与资源时再运行 `python -B tools/check_pack.py`。两种模式均不要求单独编译库。
+2. 日常运行 `python -B tools/check_pack.py --programs`，在临时目录构建，检查入口目录、程序引用、附件槽位、格式、尺寸及资源重名，再编译默认程序入口。需要核查变体、链接与实际活跃绑定时再运行 `python -B tools/check_pack.py`。两种模式均不要求单独编译库。
 3. 运行 `python -B build.py` 更新本机光影包。报告检查、构建、部署各自的结果和未验证项。默认不启动游戏或生成安装包。
 
 自动检查能识别目录、入口和引用关系。函数职责、物理假设、数据来源和性能取舍仍需人工审查。

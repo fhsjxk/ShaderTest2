@@ -1,6 +1,6 @@
 # 从一个像素读懂 ShaderTest2
 
-[渲染计划与设想追踪](rendering-tracker.md) · [工程规范与代码归属](coding-standards.md)
+[渲染计划与设想追踪](rendering-tracker.md) · [工程规范与代码归属](coding-standards.md) · [工程重构进度](refactor-progress.md)
 
 [逐个查看 64 个 Pass 的输入、处理、输出和对应源码](passes.md)
 
@@ -37,12 +37,12 @@
 | 草方块为什么亮 | [surface.glsl](../shaders/lib/lighting/surface.glsl) | 日月直射乘阴影，天空漫射来自球谐，镜面反射按粗糙度取预过滤天空。方块光独立计算 |
 | 天空为什么有两张 | [prepare3](../shaders/program/prepare/skyview_cs.glsl) | 背景和天空球谐取相机层。水面、积水和金属反射按表面高度选择海平面或相机层。日月盘和星点在屏幕上单独画 |
 | 远处为什么泛蓝 | [prepare4](../shaders/program/prepare/froxel_cs.glsl) 和 [空气透视采样](../shaders/lib/atmosphere/aerial.glsl) | 把视锥切成小体积单元，称为 Froxel。每条视线缓存 16 个距离上的累计单散射、多重散射和透射率 |
-| 云如何影响地面和天空 | [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) 和 [composite_a](../shaders/program/volume/integrate_cs.glsl) | 低频云供环境照明、反射和云影使用。屏幕云按当前视角单独积分 |
+| 云如何影响地面和天空 | [prepare4_a](../shaders/program/prepare/cloud_environment_cs.glsl) 和 [composite_a](../shaders/program/composite/volume_integrate_cs.glsl) | 低频云供环境照明、反射和云影使用。屏幕云按当前视角单独积分 |
 | 水底为什么随深度变色 | [水界面](../shaders/lib/water/surface.glsl) 和[水体光学](../shaders/lib/water/optics.glsl) | 由不透明地表与水面的距离差估算水程。按生物群系染色分别衰减三个颜色通道，再与反射合成 |
 | 墙角的天光从哪里来 | [GTAO 与天空漫射](pipeline.md#gtao-与天空漫射) | 屏幕深度决定局部可见度和 Bent Normal，后者决定天空球谐的取样方向 |
-| 镜头移动怎么处理 | [composite](../shaders/program/post/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。img_velocity 保存地形和可见水面的相机运动。实体、方块实体和手不参与 |
-| 体积怎样合成 | [composite1](../shaders/program/volume/resolve_cs.glsl) | 雾、水下入散射和临时云共用半分辨率积分，单独重投影和上采样。云补偿风移，水下使用 512² 俯视水深图 |
-| 如何输出 | [后处理](../shaders/program/post) | composite2、3 测光和适应，composite4 至 22 生成 Bloom，final 负责显示 |
+| 镜头移动怎么处理 | [composite](../shaders/program/composite/taa_cs.glsl) | TAA 用相机变换找到上一帧的同一块静态地形。深度不符就舍弃历史。img_velocity 保存地形和可见水面的相机运动。实体、方块实体和手不参与 |
+| 体积怎样合成 | [composite1](../shaders/program/composite/volume_resolve_cs.glsl) | 雾、水下入散射和临时云共用半分辨率积分，单独重投影和上采样。云补偿风移，水下使用 512² 俯视水深图 |
+| 如何输出 | [后处理](../shaders/program/composite) | composite2、3 测光和适应，composite4 至 22 生成 Bloom，final 负责显示 |
 
 ### 三种多重散射分别管什么
 

@@ -60,20 +60,31 @@ vec4 integrateAirLight(vec2 uv, vec3 ray, float endM, float jitter)
     vec2 interval = sceneAirInterval(sceneAltitudeKm(),ray.y);
     float ds = min(endM,shadowDistance) / float(VOLUME_FOG_STEPS);
     vec3 previous = vec3(0);
+    #if defined(ATM_MS_SHADOW_AO) && defined(ATM_MULTISCATTERING)
+    vec3 previousMultiple = vec3(0);
+    #endif
     vec3 light = daylight ? frameBlock.sunDirection.xyz : frameBlock.directDirection.xyz;
     for (int i = 0; i < VOLUME_FOG_STEPS; ++i)
     {
         float edge = (float(i)+1.0)*ds;
         vec3 point = ray * ((float(i)+jitter)*ds);
-        float visible = volumeVisibility(point);
+        float geometryVisibility = volumeVisibility(point);
+        float visible = geometryVisibility;
         #ifdef CLOUD_PROTOTYPE
         visible *= cloudShadow(point,light);
         #endif
         if (daylight)
         {
-            vec3 next = sampleAerial({{RT_FROXEL}},uv,interval,ray.y,edge*ATM_KM_PER_BLOCK).single;
-            result.rgb -= (1.0-visible)*max(next-previous,vec3(0));
-            previous = next;
+            AerialTransport air = sampleAerial({{RT_FROXEL}}, uv, interval, ray.y, edge * ATM_KM_PER_BLOCK);
+            result.rgb -= (1.0 - visible) * max(air.single - previous, vec3(0));
+            previous = air.single;
+            #if defined(ATM_MS_SHADOW_AO) && defined(ATM_MULTISCATTERING)
+            // Terrain shadow approximates local sky occlusion. Cloud shadow
+            // affects the direct beam only. Each interval contributes once.
+            float blocked = (1.0 - geometryVisibility) * (1.0 - ATM_MS_SHADOW_FACTOR);
+            result.rgb -= blocked * max(air.multiple - previousMultiple, vec3(0));
+            previousMultiple = air.multiple;
+            #endif
         }
         #ifdef VOLUME_HEIGHT_FOG
         if (activeFog)
@@ -108,7 +119,7 @@ vec3 waterSource(vec3 start, vec3 ray, float lengthM, float surfaceY,
     vec3 light = waterLightDirection(L);
     const float g = 0.65; // Approximate forward scattering, not a measured water profile.
     float phase = hgPhase(-dot(ray,light),g);
-    vec3 beamRGB = frameBlock.directIrradiance.rgb * phase * (1.0-waterFresnel(saturate(L.y), false));
+    vec3 beamRGB = frameBlock.directIrradiance.rgb * phase * waterEntryTransmission(L);
     #ifdef CLOUD_PROTOTYPE
     beamRGB *= cloudShadow(start,L);
     #endif

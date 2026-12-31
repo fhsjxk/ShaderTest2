@@ -10,8 +10,8 @@
 // Unclassified vanilla surfaces use the configured dielectric IOR (air = 1).
 const float VANILLA_ROUGHNESS = MATERIAL_ROUGHNESS; /// 临时
 const float VANILLA_IOR = MATERIAL_IOR;
-const float VANILLA_R0 = (VANILLA_IOR-1.0)/(VANILLA_IOR+1.0);
-const vec3 VANILLA_F0 = vec3(VANILLA_R0*VANILLA_R0); /// 临时
+// Normal-incidence reflectance is derived when the material is constructed.
+/// 临时
 // 已完成：介电材质的掠射菲涅耳极限统一为 1。
 /// 临时
 
@@ -31,6 +31,7 @@ const int MAT_COPPER = 10;
 const int MAT_FROZEN = 11;
 const int MAT_WATER = 12;
 const int MAT_GLASS = 13;
+const int MAT_GRASS_BLADE = 14;
 const int MAT_OTHER = 255;
 
 // Only terrain can reuse the camera transform without an object correction.
@@ -39,10 +40,15 @@ bool usesTerrainHistory(int id)
     return id <= MAT_FROZEN && id != MAT_FOLIAGE;
 }
 
+bool isOpaqueTerrain(int id)
+{
+    return (id >= 0 && id <= MAT_FROZEN) || id == MAT_GRASS_BLADE;
+}
+
 int terrainMaterial(int blockId, vec3 geometricNormal)
 {
     if (blockId == MAT_GRASS && geometricNormal.y < 0.999) return MAT_SOIL;
-    return blockId > 0 && blockId <= MAT_FROZEN ? blockId : MAT_TERRAIN;
+    return isOpaqueTerrain(blockId) ? blockId : MAT_TERRAIN;
 }
 
 // Author estimates for vanilla textures. Porosity controls wet darkening,
@@ -62,7 +68,7 @@ VanillaFinish vanillaFinish(int id)
     if (id == MAT_STONE)    return VanillaFinish(0.76, 0.55, 0.88);
     if (id == MAT_POLISHED) return VanillaFinish(0.34, 0.20, 1.00);
     if (id == MAT_WOOD)     return VanillaFinish(0.64, 0.65, 0.60);
-    if (id == MAT_FOLIAGE)  return VanillaFinish(0.55, 0.35, 0.00);
+    if (id == MAT_FOLIAGE || id == MAT_GRASS_BLADE) return VanillaFinish(0.55, 0.35, 0.00);
     if (id == MAT_IRON)     return VanillaFinish(0.32, 0.00, 0.85);
     if (id == MAT_GOLD)     return VanillaFinish(0.24, 0.00, 0.85);
     if (id == MAT_COPPER)   return VanillaFinish(0.36, 0.00, 0.85);

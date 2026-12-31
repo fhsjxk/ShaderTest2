@@ -2,14 +2,17 @@
 #define LIGHTING_SKY_SPECULAR
 #include "/lib/atmosphere/skyview.glsl"
 
-#ifdef CLOUD_PROTOTYPE
-#include "/lib/clouds/environment.glsl"
-#endif
-
 #include "/lib/lighting/environment_map.glsl"
-const int SPEC_LAYERS = 4;
-const ivec2 SPEC_SIZE = ivec2({{RT_SKY_SPECULAR_SIZE_X}}, {{RT_SKY_SPECULAR_SIZE_Y}});
-const int SPEC_SEA_SIDE = SPEC_SIZE.y/SPEC_LAYERS-SPEC_SIZE.x;
+
+// Four bordered squares per altitude, packed as two rows of two.
+ivec2 specAtlasOrigin(int layer)
+{
+    bool cameraLayer = layer >= SPEC_LAYERS;
+    int index = cameraLayer ? layer - SPEC_LAYERS : layer;
+    int side = cameraLayer ? SPEC_CAMERA_SIDE : SPEC_SEA_SIDE;
+    int baseY = ENVIRONMENT_RAW_ROWS + (cameraLayer ? 2 * SPEC_SEA_SIDE : 0);
+    return ivec2((index % 2) * side, baseY + (index / 2) * side);
+}
 
 // Quadratic spacing reserves a glossy endpoint for pools and metals.
 float skyLayerRoughness(int layer)
@@ -20,15 +23,14 @@ float skyLayerRoughness(int layer)
 
 vec3 filteredSkyLayer(sampler2D atlas, vec2 uv, int layer)
 {
-    int side = layer < SPEC_LAYERS ? SPEC_SEA_SIDE : SPEC_SIZE.x;
-    int row = min(layer,SPEC_LAYERS)*SPEC_SEA_SIDE + max(layer-SPEC_LAYERS,0)*SPEC_SIZE.x;
-    vec2 tc = environmentTexel(uv,side,row)/vec2(SPEC_SIZE);
+    int side = layer < SPEC_LAYERS ? SPEC_SEA_SIDE : SPEC_CAMERA_SIDE;
+    vec2 tc = (environmentTexel(uv,side,0) + vec2(specAtlasOrigin(layer)))/vec2(ENVIRONMENT_ATLAS_SIZE);
     return textureLod(atlas,tc,0.0).rgb;
 }
 
 vec3 filteredSky(sampler2D atlas, sampler2D sky, vec3 R, vec3 sun, float roughness, int altitudeLayer)
 {
-    if (R.y < 0.0) altitudeLayer = 1;
+    altitudeLayer = reflectionLayer(R, altitudeLayer);
     vec2 uv = environmentUV(R,altitudeLayer);
     int base = altitudeLayer * SPEC_LAYERS;
     float level = sqrt(saturate(roughness))*float(SPEC_LAYERS);

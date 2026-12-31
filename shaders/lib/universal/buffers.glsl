@@ -31,6 +31,13 @@ layout(std430, binding = 1) buffer FrameBlock
     ivec4 cloudClock;        // x wrapped game tick, y signed change, zw reserved
     vec4 lutMedium;         // previous density, stretch, Rayleigh and ozone
     ivec4 lutUpdate;        // x cold (0) or phase (1..4), y remaining frames
+    vec4 circumsolarSH[9];  // offset 368, subset of skySH with SKY_CIRCUMSOLAR_SH
 } frameBlock;
+
+// One weighted log-luminance sum and weight per fixed metering work group.
+layout(std430, binding = 3) buffer MeteringBlock
+{
+    vec2 partials[128];
+} meteringBlock;
 
 #endif

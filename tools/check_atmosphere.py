@@ -24,7 +24,7 @@ def run(root, ctx, spectral, density):
     slots = {'froxel':21, 'sky':19}
     textures = {k:ctx.texture(size,4,dtype='f2') for k,size in sizes.items()}
     phase = ctx.texture((1024,1),4,(root/'textures/phase_lut.dat').read_bytes(),dtype='f2')
-    frame = ctx.buffer(bytes(368))
+    frame = ctx.buffer(bytes(512))
     frame.bind_to_storage_buffer(1)
     sun = np.radians(40.0)
     programs = {}

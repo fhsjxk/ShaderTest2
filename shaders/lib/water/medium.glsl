@@ -11,7 +11,7 @@ vec3 waterSegment(vec3 start, vec3 ray, float metres, float surfaceY,
     if (metres <= 0.0) return background;
     vec3 L = frameBlock.directDirection.xyz;
     vec3 light = waterLightDirection(L);
-    float entry = 1.0-waterFresnel(saturate(L.y),false);
+    float entry = waterEntryTransmission(L);
     vec3 extinction = absorption+WATER_SCATTERING;
     vec3 endpoint = start+ray*metres;
     float depthM = waterDepthAt(endpoint,surfaceY);

@@ -7,7 +7,7 @@ uniform mat4 gbufferPreviousProjection;
 
 // The jittered sample represents the output pixel's centre. Reconstruct a
 // centre ray at its linear depth to get motion without the sampling offsets.
-// A stationary camera therefore has zero velocity throughout the jitter cycle.
+// With a fixed pose and FOV, jitter alone produces zero velocity.
 vec3 reprojectTerrain(vec2 uv, float depth)
 {
     vec3 ray = viewRayVector(gbufferProjectionInverse,uv);

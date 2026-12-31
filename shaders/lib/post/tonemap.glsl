@@ -16,12 +16,8 @@ vec3 aces(vec3 x)
 
 vec3 mine(vec3 x)
 {
-    const float a = 2.6;
-    const float b = 0.7;
-    const float c = 2.6;
-    const float d = 0.7;
-    const float e = 1.2;
-    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+    vec3 t = x * (2.6 * x + 0.7);
+    return t / (t + 1.2);
 }
 
 // GT7 (Gran Turismo 7): a rational shoulder that only starts compressing at 0.76,
@@ -71,7 +67,7 @@ vec3 encodeSDR(vec3 hdr)
     #elif TONEMAP_OPERATOR == 3
     vec3 mapped = gt7(c);
     #elif TONEMAP_OPERATOR == 2
-    vec3 mapped = aces(c * 0.7);
+    vec3 mapped = aces(c * 0.65);
     #elif TONEMAP_OPERATOR == 1
     vec3 mapped = mine(c);
     #elif TONEMAP_OPERATOR == 0

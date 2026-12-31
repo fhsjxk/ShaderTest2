@@ -1,6 +1,7 @@
 #include "/lib/prelude.glsl"
 
 #ifdef SHADER_VERT
+#include "/lib/lighting/lightmap.glsl"
 #include "/lib/materials/distant.glsl"
 uniform mat4 gbufferModelViewInverse;
 out vec3 viewPosition;
@@ -17,7 +18,7 @@ void main()
     worldNormal = normalize(mat3(gbufferModelViewInverse)*(gl_NormalMatrix*gl_Normal));
     tint = gl_Color.rgb;
     // Iris gives DH light levels as normalized texel centres on a 16x16 map.
-    lightmap = pow(clamp((gl_MultiTexCoord2.xy*16.0-0.5)/15.0,0.0,1.0),vec2(2.2));
+    lightmap = distantLightmap(gl_MultiTexCoord2.xy);
     #ifdef DISTANT_HORIZONS
     materialId = distantMaterial(dhMaterialId,worldNormal);
     if (dhMaterialId == DH_BLOCK_LAVA || dhMaterialId == DH_BLOCK_ILLUMINATED)

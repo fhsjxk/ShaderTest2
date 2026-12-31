@@ -1,6 +1,6 @@
 #include "/lib/lighting/sky_sh.glsl"
 #include "/lib/atmosphere/lut_update.glsl"
-#include "/lib/atmosphere/skyview.glsl"
+#include "/lib/lighting/raw_environment.glsl"
 #include "/lib/atmosphere/transmittance.glsl"
 uniform mat4 gbufferProjection;
 #ifdef TAA_ENABLED
@@ -9,12 +9,6 @@ uniform mat4 gbufferProjection;
 #endif
 uniform vec3 sunPosition;
 uniform sampler2D sampler_transmit_lut;
-#ifdef CLOUD_PROTOTYPE
-#include "/lib/clouds/environment.glsl"
-uniform sampler2D {{RT_CLOUD_ENV}};
-#else
-uniform sampler2D sampler_skyview;
-#endif
 uniform vec3 sunDirection;
 uniform vec3 shadowLightPosition;
 uniform mat4 gbufferModelViewInverse;
@@ -28,38 +22,8 @@ const int MERIDIANS = int(gl_WorkGroupSize.x);
 const int ROWS = 64;
 shared vec3 partialSH[9][MERIDIANS];
 
-void projectSky(int lane, vec3 sun, float altitude)
+void reduceSky(int lane, vec3 sums[9])
 {
-    float dPhi = 2.0*PI/float(MERIDIANS);
-    float phi = (float(lane)+0.5)*dPhi;
-    vec2 axis = solarAxis(sun);
-    vec2 azimuth = axis*cos(phi) + vec2(-axis.y,axis.x)*sin(phi);
-    #ifndef CLOUD_PROTOTYPE
-    float u = sin(0.5*phi); // SkyView folds both sides of the solar meridian.
-    #endif
-    float horizon = acos(horizonCos(altitude));
-    vec3 sums[9];
-    for (int i=0; i<9; ++i) sums[i] = vec3(0);
-
-    for (int j=0; j<ROWS; ++j)
-    {
-        float t = (float(j)+0.5)*(2.0/float(ROWS))-1.0;
-        float span = t < 0.0 ? horizon : PI-horizon;
-        float theta = horizon + t*span;
-        // Integral of sin(theta) over this cell, including its azimuth width.
-        float solidAngle = dPhi*2.0*sin(theta)*sin(span/float(ROWS));
-        vec3 w = vec3(azimuth.x*sin(theta),cos(theta),azimuth.y*sin(theta));
-        #ifdef CLOUD_PROTOTYPE
-        vec3 radiance = cloudEnvironment({{RT_CLOUD_ENV}},w,1).rgb;
-        #else
-        float v = 0.5 + 0.5*sign(t)*sqrt(abs(t));
-        vec3 radiance = sampleSkyViewUnit(sampler_skyview,vec2(u,v),1);
-        #endif
-        float b[9];
-        skyBasis(w,b);
-        for (int i=0; i<9; ++i) sums[i] += radiance*(solidAngle*b[i]);
-    }
-
     for (int i=0; i<9; ++i) partialSH[i][lane] = sums[i];
     barrier();
     for (int stride=MERIDIANS/2; stride>0; stride/=2)
@@ -70,8 +34,58 @@ void projectSky(int lane, vec3 sun, float altitude)
         }
         barrier();
     }
+}
+
+void projectSky(int lane, vec3 sun, float altitude)
+{
+    float dPhi = 2.0*PI/float(MERIDIANS);
+    float phi = (float(lane)+0.5)*dPhi;
+    vec2 axis = solarAxis(sun);
+    vec2 azimuth = axis*cos(phi) + vec2(-axis.y,axis.x)*sin(phi);
+    float u = sin(0.5*phi); // SkyView folds both sides of the solar meridian.
+    float horizon = acos(horizonCos(altitude));
+    vec3 sums[9];
+    for (int i=0; i<9; ++i) sums[i] = vec3(0);
+
+    #ifdef SKY_CIRCUMSOLAR_SH
+    vec3 circumsolar[9];
+    for (int i = 0; i < 9; ++i) circumsolar[i] = vec3(0);
+    #endif
+    for (int j=0; j<ROWS; ++j)
+    {
+        float t = (float(j)+0.5)*(2.0/float(ROWS))-1.0;
+        float span = t < 0.0 ? horizon : PI-horizon;
+        float theta = horizon + t*span;
+        // Integral of sin(theta) over this cell, including its azimuth width.
+        float solidAngle = dPhi*2.0*sin(theta)*sin(span/float(ROWS));
+        vec3 w = vec3(azimuth.x*sin(theta),cos(theta),azimuth.y*sin(theta));
+        vec3 radiance = sampleSkyQuadrature(w, u, t);
+        float b[9];
+        skyBasis(w,b);
+        #ifdef SKY_CIRCUMSOLAR_SH
+        // Angular proxy for the solar aureole. Exclude the ground hemisphere.
+        float mask = smoothstep(cos(radians(18.0)), cos(radians(4.0)), dot(w, sun));
+        if (t < 0.0 && mask > 0.0)
+        {
+            vec3 weighted = radiance * (solidAngle * mask);
+            for (int i = 0; i < 9; ++i) circumsolar[i] += weighted * b[i];
+        }
+        #endif
+        for (int i=0; i<9; ++i) sums[i] += radiance*(solidAngle*b[i]);
+    }
+
+    reduceSky(lane, sums);
     if (lane < 9)
         frameBlock.skySH[lane] = vec4(partialSH[lane][0]*SKY_COSINE_WEIGHTS[lane],0);
+    #ifdef SKY_CIRCUMSOLAR_SH
+    // All lanes must finish reading the first reduction before reuse.
+    barrier();
+    reduceSky(lane, circumsolar);
+    if (lane < 9)
+    {
+        frameBlock.circumsolarSH[lane] = vec4(partialSH[lane][0] * SKY_COSINE_WEIGHTS[lane], 0);
+    }
+    #endif
 }
 
 void main()

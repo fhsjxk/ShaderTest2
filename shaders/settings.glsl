@@ -2,7 +2,7 @@
 #define SETTINGS
 
 // Iris built-in constants. Values that must agree with the pack layout live in
-// build.py (RT_LIST) and shaders.properties (custom images).
+// build.py (RENDER_TARGETS) and shaders.properties (custom images).
 
 #if defined(VERTEX_LIGHT_TRANSMISSION) || defined(VERTEX_VIEW_TRANSMISSION) || defined(VERTEX_SKY_DIFFUSE)
 #define USE_VERTEX_LIGHT_BUFFER
@@ -14,10 +14,10 @@
 #endif
 #endif
 
-const float sunPathRotation = -30.0;
+const float sunPathRotation = -20.0;
 
 const int shadowMapResolution = 2048; // [1024 2048 4096 8192]
-const float shadowDistance = 160.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
+const float shadowDistance = 128.0; // [64.0 96.0 128.0 160.0 192.0 256.0 320.0]
 
 #ifdef SHADOW_HARDWARE_PCF
 #ifdef IRIS_FEATURE_SEPARATE_HARDWARE_SAMPLERS
