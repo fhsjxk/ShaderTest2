@@ -1,6 +1,16 @@
 #ifndef UTILITY_NOISE
 #define UTILITY_NOISE
 
+// 64 periodic 128x128 slices in row-major order. Recover bin centres
+// from normalized RG8 so neither disc coordinate ever reaches 1.
+vec2 sampleSTBN(sampler2D atlas, ivec2 pixel, int frame)
+{
+    int slice = frame & 63;
+    ivec2 tile = ivec2(slice & 7, slice >> 3);
+    ivec2 texel = tile * 128 + (pixel & ivec2(127));
+    return (texelFetch(atlas, texel, 0).rg * 255.0 + 0.5) / 256.0;
+}
+
 float interleavedGradientNoise(vec2 pixel)
 {
     return fract(52.9829189*fract(dot(pixel,vec2(0.06711056,0.00583715))));

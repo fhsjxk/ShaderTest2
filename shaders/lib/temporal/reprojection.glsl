@@ -2,7 +2,9 @@
 #define TEMPORAL_REPROJECTION
 #include "/lib/universal/buffers.glsl"
 #include "/lib/utility/projection.glsl"
+#ifndef UNIVERSAL_SCREEN
 uniform mat4 gbufferProjectionInverse;
+#endif
 uniform mat4 gbufferPreviousProjection;
 
 // The jittered sample represents the output pixel's centre. Reconstruct a

@@ -19,22 +19,22 @@
 
 ## shaders/lib/lighting/surface.glsl
 
-- [L92](../shaders/lib/lighting/surface.glsl#L92) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
-- [L94](../shaders/lib/lighting/surface.glsl#L94)　这些中文注释仅作开发的临时注释，最终构建不需要
-- [L105](../shaders/lib/lighting/surface.glsl#L105) · `block`　方块光照也是临时的
-- [L107](../shaders/lib/lighting/surface.glsl#L107) · 已完成　临时的值，后面使用球谐光或者ibl代替
-- [L135](../shaders/lib/lighting/surface.glsl#L135)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
-- [L144](../shaders/lib/lighting/surface.glsl#L144) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L145](../shaders/lib/lighting/surface.glsl#L145) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L146](../shaders/lib/lighting/surface.glsl#L146) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L147](../shaders/lib/lighting/surface.glsl#L147) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L148](../shaders/lib/lighting/surface.glsl#L148) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L151](../shaders/lib/lighting/surface.glsl#L151) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
+- [L95](../shaders/lib/lighting/surface.glsl#L95) · 已完成　假gi只在较低预设下使用，高预设不用，所以需要宏包住
+- [L97](../shaders/lib/lighting/surface.glsl#L97)　这些中文注释仅作开发的临时注释，最终构建不需要
+- [L108](../shaders/lib/lighting/surface.glsl#L108) · `block`　方块光照也是临时的
+- [L110](../shaders/lib/lighting/surface.glsl#L110) · 已完成　临时的值，后面使用球谐光或者ibl代替
+- [L141](../shaders/lib/lighting/surface.glsl#L141)　这个shaderpack的很多地方都是临时的，不是最终的，同时也有很多magicnumber，继续编写时需要注意这个，一旦发现疑似临时的东西先不要动或者继续写，先报告
+- [L150](../shaders/lib/lighting/surface.glsl#L150) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L151](../shaders/lib/lighting/surface.glsl#L151) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L152](../shaders/lib/lighting/surface.glsl#L152) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 - [L153](../shaders/lib/lighting/surface.glsl#L153) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 - [L154](../shaders/lib/lighting/surface.glsl#L154) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L155](../shaders/lib/lighting/surface.glsl#L155) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L156](../shaders/lib/lighting/surface.glsl#L156) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
-- [L157](../shaders/lib/lighting/surface.glsl#L157) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L157](../shaders/lib/lighting/surface.glsl#L157) · 已完成　这里阴影相关的一大片都是从某个示例里抄来的，也是临时实现，后期需要重构/重写，要添加pcss和各种pcf参数调整以及优化性能和效果，比如硬件pcf和阴影边缘的余弦衰减
+- [L159](../shaders/lib/lighting/surface.glsl#L159) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L160](../shaders/lib/lighting/surface.glsl#L160) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L161](../shaders/lib/lighting/surface.glsl#L161) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L162](../shaders/lib/lighting/surface.glsl#L162) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
+- [L163](../shaders/lib/lighting/surface.glsl#L163) · 已完成　注意现在各处会散落这类注释，看到后记入一个md中整理
 
 ## shaders/lib/materials/vanilla.glsl
 

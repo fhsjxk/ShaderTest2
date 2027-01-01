@@ -28,6 +28,9 @@ struct SurfaceInputs
     vec3 N;
     vec3 V;
     vec3 skyIrradiance;
+    #ifdef RSM_GI
+    vec3 bounce;
+    #endif
     float skyVisibility;
     #ifdef FAKE_GI_ENABLED
     float vanillaSkyVisibility;
@@ -106,6 +109,9 @@ vec3 shadeEnvironment(const SurfaceInputs s, float NoV, sampler2D skyView)
     // 已完成：相机高度的天空球谐替代固定天光。
     /// 临时的值，后面使用球谐光或者ibl代替
     vec3 irradiance = vec3(block) + s.skyVisibility * s.skyIrradiance;
+    #ifdef RSM_GI
+    irradiance += s.bounce;
+    #endif
     vec3 diffuse = irradiance * INV_PI * s.material.albedo;
     #ifdef LIGHTING_INDIRECT_SPECULAR
     // Approximate directionless block light as uniform incident radiance.

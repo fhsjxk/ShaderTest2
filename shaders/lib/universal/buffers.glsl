@@ -22,7 +22,8 @@ layout(std430, binding = 1) buffer FrameBlock
     vec4 skySH[9];           // RGB irradiance polynomial in world space, w unused
 
     // setup1 invalidates history. prepare5 computes the camera transform and
-    // checks the previous stamp. Only composite can mark a frame as completed.
+    // checks the previous stamp. Composite stamps TAA completion. With GI
+    // alone, prepare5 stamps camera continuity and GI validates its own texels.
     mat4 previousViewFromView;
     ivec4 historyState;     // frame index, width, height, camera mode
     vec4 temporal;          // current sample offset in UV, history valid, rain

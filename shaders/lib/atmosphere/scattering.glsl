@@ -46,8 +46,9 @@ void integrateAir(sampler2D lut, vec3 sun, vec2 phase, vec3 p, float ds,
     T *= exp(-m.extinction*ds);
 }
 
-vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude)
+vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude, out vec3 planet)
 {
+    planet = vec3(0);
     vec3 p = vec3(0,PLANET_RADIUS_KM+altitude,0);
     vec2 limits = airInterval(altitude,v.y,0.0);
     if (limits.y <= limits.x) return vec3(0);
@@ -65,12 +66,20 @@ vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude)
     // continue to provide their own surface shading in the scene.
     if (altitude >= 0.0 && v.y < horizonCos(altitude))
     {
+        vec3 airOnly = SUN_IRRADIANCE * projectLight(direct + diffuse);
         vec3 groundNormal = normalize(p + v * limits.y);
         float NoL = max(dot(groundNormal, sun), 0.0);
         float NoV = dot(groundNormal, v);
-        const vec4 PLANET_ALBEDO = vec4(0.3, 0.25, 0.15, 0.0);
+        const vec4 PLANET_ALBEDO = vec4(0.3, 0.28, 0.2, 0.0);
         direct += T * beam(lut, 0.0, NoL) * (PLANET_ALBEDO * INV_PI * NoL) * (1.0 + NoV)/* Shadow sim */;
+        planet = SUN_IRRADIANCE * projectLight(direct + diffuse) - airOnly;
     }
     return SUN_IRRADIANCE*projectLight(direct+diffuse);
+}
+
+vec3 skyRadiance(sampler2D lut, vec3 sun, vec3 v, float altitude)
+{
+    vec3 unused;
+    return skyRadiance(lut, sun, v, altitude, unused);
 }
 #endif

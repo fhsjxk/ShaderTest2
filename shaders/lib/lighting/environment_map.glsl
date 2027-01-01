@@ -43,6 +43,13 @@ vec2 environmentUV(vec3 dir, int layer)
     return 0.5*p+0.5;
 }
 
+vec3 decodeOctahedron(vec2 p)
+{
+    float y = 1.0-abs(p.x)-abs(p.y);
+    if (y < 0.0) p = (1.0-abs(p.yx))*octSign(p);
+    return normalize(vec3(p.x,y,p.y));
+}
+
 vec3 environmentDirection(ivec2 pixel, int side, int layer)
 {
     // Mirror across a hemisphere boundary. On the full octahedron the
@@ -58,9 +65,7 @@ vec3 environmentDirection(ivec2 pixel, int side, int layer)
         if (pixel.x != q.x) p.y = -p.y;
         if (pixel.y != q.y) p.x = -p.x;
     }
-    float y = 1.0-abs(p.x)-abs(p.y);
-    if (y < 0.0) p = (1.0-abs(p.yx))*octSign(p);
-    return normalize(vec3(p.x,y,p.y));
+    return decodeOctahedron(p);
 }
 
 vec2 environmentTexel(vec2 uv, int side, int row)

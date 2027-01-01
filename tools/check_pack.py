@@ -51,6 +51,10 @@ def check_shader_structure(root, entries):
         # Ignore sample snippets, Iris directives and personal notes in comments.
         source = path.read_text('utf8')
         code = re.sub(r'//[^\n]*|/\*.*?\*/', ' ', source, flags=re.S)
+        # Iris parses clear colors before GLSL and indexes four literal components.
+        for name, args in re.findall(r'const\s+vec4\s+(\w+ClearColor)\s*=\s*vec4\s*\(([^;]*)\)\s*;', source):
+            if len(args.split(',')) != 4:
+                raise ValueError(f'{rel}: Iris requires four explicit components for {name}')
         check_slots(rel, code, slots)
         for targets in re.findall(r'/\*\s*RENDERTARGETS:\s*(.*?)\*/', source):
             outputs = [int(i) for i in targets.split(',')]
@@ -202,7 +206,11 @@ def check_temporal(root, reflection, props):
         assert f'blend.gbuffers_{program} = SRC_ALPHA ONE_MINUS_SRC_ALPHA ZERO ZERO' in props
     for label,info in reflection.items():
         if ' no TAA' in label:
-            for marker in ('img_taa_', 'sampler_taa_', 'FrameBlock.temporal:',
+            assert 'img_taa_' not in info and 'sampler_taa_' not in info, label
+            if label.startswith(('setup1.csh', 'prepare5.csh')):
+                assert 'FrameBlock.historyState:' in info, label
+                continue
+            for marker in ('FrameBlock.temporal:',
                            'FrameBlock.historyState:', 'FrameBlock.previousViewFromView:'):
                 assert marker not in info, (label,marker)
 
@@ -277,6 +285,48 @@ def shadow_variants(source):
                     directive = ('#define ' if enabled else '//#define ') + option
                     text = re.sub(rf'^(?://)?#define {option}\b', directive, text, flags=re.M)
                 yield ('comp',text,f'deferred2.csh {mode} pcss={int(pcss)} contact={int(contact)}')
+
+
+def check_rsm(reflection, props):
+    assert 'customTexture.stbnTex = textures/stbn.dat TEXTURE_2D RG8 1024 1024 RG UNSIGNED_BYTE' in props
+    assert 'stbnTex:' in reflection['staticRSM deferred1_c.csh']
+    assert 'colorimg2:' in reflection['deferred1_c.csh']
+    assert 'colorimg2:' not in reflection['deferred1_c.csh dry']
+    assert 'bufferObject.4 = 917504' in props
+    assert 'bufferObject.5 = 262144' in props
+    for stage in ('setup3.csh', 'deferred_a.csh', 'deferred1_c.csh'):
+        assert re.search(r'^GIProbeBlock: .*size 262144, .*binding 5,', reflection[stage], re.M), stage
+        for variant in ('noRSM ', 'nearOnly '):
+            assert 'GIProbeBlock:' not in reflection[variant + stage]
+    for stage in ('begin.csh', 'shadow.vsh', 'deferred1_b.csh', 'deferred1_c.csh'):
+        assert re.search(r'^GIVisibilityBlock: .*size 917504, .*binding 4,', reflection[stage], re.M), stage
+        assert 'GIVisibilityBlock:' not in reflection['noRSM ' + stage]
+    assert 'at_midBlock:' in reflection['shadow.vsh']
+    assert 'colorimg25:' in reflection['prepare3.csh']
+    assert 'colortex25:' in reflection['prepare5.csh']
+    assert 'colortex25:' not in reflection['noRSM prepare5.csh']
+    assert 'colorimg25:' not in reflection['noRSM prepare3.csh']
+    for name in ('shadowcolor0', 'shadowcolor1', 'shadowtex1', 'colorimg5', 'stbnTex'):
+        assert name + ':' in reflection['deferred1_c.csh'], name
+        assert name + ':' not in reflection['noRSM deferred1_c.csh'], name
+    for label, resources in (
+        ('deferred1_c.csh', ('colortex26', 'colorimg27')),
+        ('deferred1_d.csh', ('colortex5', 'colortex27', 'colorimg26')),
+        ('deferred2.csh', ('colortex26',)),
+    ):
+        for resource in resources:
+            assert resource + ':' in reflection[label], label
+            assert resource + ':' not in reflection['noRSM ' + label], label
+    for prefix in ('', 'independentRSM ', 'spatialRSM ', 'staticRSM ', 'noRSM '):
+        temporal = prefix in ('', 'independentRSM ')
+        for stage, bindings in (('deferred1_c.csh', ('colortex28:', 'colorimg27:', 'gbufferPreviousProjection:')),
+                                ('deferred1_d.csh', ('colortex27:', 'colorimg28:'))):
+            for binding in bindings:
+                assert (binding in reflection[prefix + stage]) == temporal, (prefix, stage, binding)
+    assert 'FrameBlock.previousViewFromView:' in reflection['independentRSM prepare5.csh']
+    assert 'FrameBlock.previousViewFromView:' not in reflection['staticRSM prepare5.csh']
+    for slot in (5, 26, 27, 28):
+        assert f'size.buffer.colortex{slot} = 0.5 0.5' in props
 
 
 def check_shadows(reflection):
@@ -459,6 +509,7 @@ def main():
             assert (root/f'textures/star_{name}.dat').stat().st_size==stride*512**2
         assert (root/'textures/phase_lut.dat').stat().st_size == 1024*4*2
         assert (root/'textures/sunset_hue.dat').stat().st_size == 256*2
+        assert (root/'textures/stbn.dat').stat().st_size == 1024*1024*2
         jobs=[]
         for path in entries:
             text=expand(root,path)
@@ -467,6 +518,17 @@ def main():
                 jobs.append((stage, shader, variant+' '+path.name))
             assert '{{' not in text
             jobs.append((stage,text,path.name))
+            if path.name in ('setup3.csh', 'deferred_a.csh', 'deferred1_c.csh'):
+                jobs.append((stage, text.replace('#define RSM_FAR', ''), 'nearOnly ' + path.name))
+            if path.name in ('setup3.csh', 'deferred_a.csh', 'begin.csh', 'shadow.vsh', 'shadow.fsh', 'prepare3.csh', 'prepare5.csh',
+                             'deferred1_b.csh', 'deferred1_c.csh', 'deferred1_d.csh', 'deferred2.csh'):
+                jobs.append((stage, text.replace('#define RSM_GI', ''), 'noRSM ' + path.name))
+            if path.name in ('setup1.csh', 'prepare5.csh', 'deferred1_c.csh', 'deferred1_d.csh', 'deferred2.csh'):
+                spatial = text.replace('#define RSM_TEMPORAL', '')
+                jobs.append((stage, spatial, 'spatialRSM ' + path.name))
+                jobs.append((stage, spatial.replace('#define TAA_ENABLED', '').replace('#define CLOUD_PROTOTYPE', ''),
+                             'staticRSM ' + path.name))
+                jobs.append((stage, text.replace('#define TAA_ENABLED', ''), 'independentRSM ' + path.name))
             if path.name in ('gbuffers_water.fsh', 'gbuffers_entities_translucent.fsh', 'deferred2.csh'):
                 per_pixel = text.replace('//#define ATM_PER_PIXEL_VIEW', '#define ATM_PER_PIXEL_VIEW')
                 per_pixel = per_pixel.replace('//#define ATM_PER_PIXEL_LIGHT', '#define ATM_PER_PIXEL_LIGHT')
@@ -521,8 +583,9 @@ def main():
                                                    '#define EXPOSURE_EV -2.0'), path.name+' manual'))
             if path.name == 'final.fsh':
                 jobs.append((stage,text.replace('//#define DEBUG_VIEW','#define DEBUG_VIEW'),path.name+' debug'))
-            if path.name == 'deferred2.csh':
+            if path.name in ('deferred1_c.csh', 'deferred2.csh'):
                 jobs.append((stage,text.replace('#define RAIN_WETNESS',''),path.name+' dry'))
+            if path.name == 'deferred2.csh':
                 # Direct beam and finite view extinction are independent.
                 for light in (False,True):
                     for view in (False,True):
@@ -539,7 +602,7 @@ def main():
                 no_clouds = text.replace('#define CLOUD_PROTOTYPE','')
                 for stage_name, source, label in shadow_variants(no_clouds):
                     jobs.append((stage_name,source,label+' clear'))
-                jobs.append((stage,text.replace('//#define FAKE_GI_ENABLED','#define FAKE_GI_ENABLED'),path.name+' fake GI'))
+                jobs.append((stage,text.replace('#define RSM_GI', '').replace('//#define FAKE_GI_ENABLED','#define FAKE_GI_ENABLED'),path.name+' fake GI'))
                 combined = text.replace('//#define ATM_SPECTRAL','#define ATM_SPECTRAL')
                 jobs.append((stage,combined.replace('#define ATM_SKYVIEW',''),path.name+' spectral stars screen sky'))
             if '#define ATM_SPECTRAL' in text:
@@ -602,6 +665,7 @@ def main():
         check_temporal(root,reflection,props)
         check_materials(root,reflection,props)
         check_shadows(reflection)
+        check_rsm(reflection, props)
         check_dispatch(root,props)
         linked = link_graphics(root,entries)
         print(len(entries),'entries,',len(jobs),'compilations passed,',linked,'graphics links,',

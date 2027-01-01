@@ -2,13 +2,13 @@
 
 想跟着一个像素走，先读 [deferred2](../shaders/program/deferred/lighting_cs.glsl)。它决定这个像素是天空还是地表，计算光照与空气透视，透明绘制后再由 composite1 合成体积效果。往前找光从哪里来，往后看画面怎样显示。
 
-按当前 [build.py](../build.py) 的 world0 入口统计，**88 个着色器文件，按名称合并成 64 项**。其中 41 个计算入口，23 组图形程序各有顶点与片元阶段，composite23 另有几何阶段。下表单列 `_a` 计算入口，便于和文件名对照。几何程序按游戏提交的物体调用，同一程序一帧可以画很多批。下表描述源码数据流，实际绘制次数与透明层顺序需要抓帧确认。
+按当前 [build.py](../build.py) 的 world0 入口统计，**94 个着色器文件，按名称合并成 70 项**。其中 47 个计算入口，23 组图形程序各有顶点与片元阶段，composite23 另有几何阶段。下表单列 `_a` 计算入口，便于和文件名对照。几何程序按游戏提交的物体调用，同一程序一帧可以画很多批。下表描述源码数据流，实际绘制次数与透明层顺序需要抓帧确认。
 
 ```text
 加载或重建资源   setup1、2
 每帧             shadow → prepare1…9 → 不透明几何
                                        ↓
-                   deferred → deferred1、1_a → deferred2 → 透明绘制
+                   deferred → deferred1、1_a、1_b、1_c、1_d → deferred2 → 透明绘制
                                                    ↓
 屏幕 ← final ← composite4…22 ← composite2、3 ← composite1 ← composite、composite_a
                 Bloom            测光、曝光      体积重建       TAA、体积积分
@@ -24,7 +24,7 @@
 | G | C0、C1、C2 | 记录材质的三张图。游戏深度缓冲单独通过 depthtex0 读取 |
 | C3 | colortex3，RGBA16F | 保存线性 HDR 场景，透明阶段混入水面。延迟光照后 A 为可累积地形正深度，0 表示拒绝历史 |
 | C4、C22 | 空槽 | 保留其他附件编号 |
-| C5…C14 | colortex5…14，RGBA16F | 10 层 Bloom。C5 此前依次保存 GTAO 和体积贡献，composite2_a 读取其透射率后才开始 Bloom |
+| C5…C14 | colortex5…14，RGBA16F | 10 层 Bloom。C5 此前依次保存 GTAO、RSM 间接照度和体积贡献，composite2_a 读取其透射率后才开始 Bloom |
 | C15（可选） | colortex15，RGBA32UI | 地形顶点光照经插值后写入，deferred2 按像素读取。只开高度选择不需要 C15 |
 | C16 | colortex16，RGBA16F，144 × 480 | 原始双高度环境供 SH、水面和 prepare8 读取，GGX 区供 deferred2 读取 |
 | C17 | colortex17，R16F，192 × 192 | 云影，prepare4_a → deferred2 和 composite_a |
@@ -36,6 +36,12 @@
 | C23 | colortex23，RGBA16F，宽高各半 | 太阳鬼影，composite23 → final |
 | C24 | colortex24，RGBA16F，1024×512 | 左半月面辐亮度，右半太阳透射剪影 |
 | 场景 S | 体积合成后的 C3 | 统一供测光、Bloom 首层和最终显示读取，颜色未曝光 |
+| C25 | colortex25，RGBA16F，512×128 | prepare3 写相机层地平线以下的地球贡献，prepare5 仅在启用 RSM 时读取 |
+| C26 | RGBA16F，半分辨率 | GI 历史 RGB 和有符号视深。负深度仅供当帧重建 |
+| C27 | RGBA16F，半分辨率 | 重投影照度与有效历史长度，仅 GI 时域开启时使用 |
+| C28 | RGBA8，半分辨率 | RG 世界法线八面体编码、B 历史长度、A 帧号低 8 位。仅 GI 时域开启时使用 |
+| SSBO 4 | GIVisibilityBlock，896 KiB | begin 清占用位，shadow 标记方块，deferred1_b 写六向距离，deferred1_c 查询 |
+| SSBO 5 | GIProbeBlock，256 KiB | RSM_FAR 六向归一化辐照度与历史，按世界格循环寻址 |
 | SSBO 3 | MeteringBlock，1024 字节 | 128 组加权对数亮度和与权重和，逐帧覆盖 |
 | SSBO 0 / 1 / 2 | ExposureBlock / FrameBlock / StarBins | 曝光、照明与相机状态、星表分桶 |
 
@@ -47,7 +53,9 @@
 |---|---|---|---|
 | [setup1](../shaders/program/setup/exposure_init_cs.glsl) | 曝光初值、TAA 开关 | 初始化曝光，标记历史与大气表无效，不计算 LUT | SSBO 0 → 曝光和最终显示。SSBO 1 → prepare1、2、5 |
 | [setup2](../shaders/program/setup/environment_brdf_cs.glsl) | 视角余弦、粗糙度、GGX 模型 | 每个坐标用 512 个方向积分，拆成两个菲涅耳系数 | env_brdf，128×128 RG16F → deferred2 的环境镜面反射 |
-| [shadow](../shaders/program/shadow/shadow.glsl) | 投影物几何、光源视图与投影、gtexture 透明度 | 畸变投影，裁掉镂空纹理的透明部分，写阴影深度 | Iris 提供的 shadowtex1 不透明深度 → deferred2。水面单独俯视投影写 water_depth → deferred2、gbuffers_water、composite_a |
+| [setup3](../shaders/program/setup/gi_probes_cs.glsl) | RSM_GI 与 RSM_FAR | 清空全部探针及历史 | SSBO 5 |
+| [begin](../shaders/program/begin/gi_clear_cs.glsl) | RSM_GI | 每帧清空三轴占用位，距离区稍后完整覆盖 | SSBO 4 前 384 KiB |
+| [shadow](../shaders/program/shadow/shadow.glsl) | 投影物几何、光源视图与投影、gtexture 透明度 | 畸变投影，裁掉镂空纹理的透明部分，写阴影深度。RSM 开启时标记体素，写 shadowcolor0 线性反照率与有效位、shadowcolor1 八面体法线 | Iris 提供的 shadowtex1 不透明深度 → deferred2。水面单独俯视投影写 water_depth → deferred2、gbuffers_water、composite_a |
 
 ## 2. 光照准备
 
@@ -104,9 +112,13 @@
 | 程序 | 输入 | 处理 | 输出 → 谁读 |
 |---|---|---|---|
 | [deferred](../shaders/program/deferred/gtao_cs.glsl) | depthtex0、C1、逆投影、帧号 | 每 2×2 像素选一条视线，在三个切面内搜索双侧地平线，积分可见度和方向 | C5，半分辨率 RGBA16F。RGB 为可见度乘世界空间 Bent Normal，A 为线性视深 → deferred1_a |
+| [deferred_a](../shaders/program/deferred/gi_probes_cs.glsl) | SSBO 1/4/5、阴影深度与反射图、STBN、相机格坐标 | 更新八分之一探针，失效新进入和被占用的格 | SSBO 5 → deferred1_c |
 | [deferred1](../shaders/program/deferred/sky_cs.glsl) | 相机矩阵、太阳方向、海拔与大气表 | 默认在大气内启用 SkyView 时直接返回。进入太空、关闭 SkyView 或选参考模型时，沿屏幕射线算天空 | sky，宽高各 1/4 → deferred2 备用背景 |
 | [deferred1_a](../shaders/program/deferred/gtao_resolve_cs.glsl) | C5、depthtex0、C1、SSBO 1、上帧 GTAO 与地形 TAA 深度 | 深度与法线筛选，重投影静态地形，限制历史 | 全分辨率 gtao_even / gtao_odd，RGB 编码方向、A 存可见度 → deferred2 与下一帧 |
-| [deferred2](../shaders/program/deferred/lighting_cs.glsl) | depthtex0、G、SSBO 2 星点、天空与环境表、SSBO 1、阴影、空气透视 | 按深度选择下列分支 | C3，线性 HDR 和历史深度 → 透明绘制、TAA。img_opaque 保存地表原始光照与径向距离，或天空与零距离。C20 保存直射亮度占比 → 水面 |
+| [deferred1_b](../shaders/program/deferred/gi_visibility_cs.glsl) | SSBO 4 占用位 | 标记实体格，查找空气格六个方向的首个遮挡 | SSBO 4 后 512 KiB |
+| [deferred1_c](../shaders/program/deferred/gi_rsm_cs.glsl) | depthtex0、C1、可选 C2 积水标记、shadowtex1、两张 shadowcolor、stbnTex、SSBO 1/4、可选 SSBO 5 和 C17 | 半分辨率积分日月一次漫反射，依据上一帧 C28 重投影 C26 | C5 原始照度和视深、C27 重投影结果 → deferred1_d |
+| [deferred1_d](../shaders/program/deferred/gi_denoise_cs.glsl) | C5、C1、可选 C27 | 3×3 平面距离与法线加权，按有效帧数累积 | C26 → deferred2，C26 和可选 C28 → 下一帧 deferred1_c |
+| [deferred2](../shaders/program/deferred/lighting_cs.glsl) | depthtex0、G、SSBO 2 星点、天空与环境表、SSBO 1、阴影、空气透视 | 按深度选择下列分支，开启 RSM 时按平面距离和法线重建 C26 | C3，线性 HDR 和历史深度 → 透明绘制、TAA。img_opaque 保存地表原始光照与径向距离，或天空与零距离。C20 保存直射亮度占比 → 水面 |
 
 **deferred2 内部的三步**共用一次计算调度。
 

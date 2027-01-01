@@ -37,7 +37,15 @@ void prepareTemporalCamera(mat4 inverseView, vec3 sun)
               && abs(rainStrength-frameBlock.temporal.w) < 0.15;
 
     frameBlock.previousViewFromView = previousView;
-    frameBlock.historyState = ivec4(-1,size,mode);
-    frameBlock.temporal = vec4(haltonJitterUV(frameCounter,vec2(size)),float(valid),rainStrength);
+    #ifdef TAA_ENABLED
+    // Composite publishes the stamp only after writing global color history.
+    frameBlock.historyState = ivec4(-1, size, mode);
+    vec2 jitter = haltonJitterUV(frameCounter, vec2(size));
+    #else
+    // GI checks completion per texel. Only camera continuity is tracked here.
+    frameBlock.historyState = ivec4(frameCounter, size, mode);
+    vec2 jitter = vec2(0);
+    #endif
+    frameBlock.temporal = vec4(jitter, float(valid), rainStrength);
 }
 #endif

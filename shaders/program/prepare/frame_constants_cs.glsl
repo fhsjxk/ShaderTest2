@@ -3,8 +3,10 @@
 #include "/lib/lighting/raw_environment.glsl"
 #include "/lib/atmosphere/transmittance.glsl"
 uniform mat4 gbufferProjection;
-#ifdef TAA_ENABLED
+#if defined(TAA_ENABLED) || defined(USE_RSM_TEMPORAL)
 #include "/lib/temporal/camera.glsl"
+#endif
+#if defined(TAA_ENABLED) && defined(CLOUD_PROTOTYPE) && defined(CLOUD_GAME_TIME)
 #include "/lib/clouds/wind.glsl"
 #endif
 uniform vec3 sunPosition;
@@ -99,13 +101,13 @@ void main()
 
     // Iris selects the caster. Using a second local time threshold can put
     // the light and the shadow projection on opposite sides of the sky.
-    #ifdef TAA_ENABLED
-    prepareTemporalCamera(gbufferModelViewInverse,sun);
-    #if defined(CLOUD_PROTOTYPE) && defined(CLOUD_GAME_TIME)
+    #if defined(TAA_ENABLED) || defined(USE_RSM_TEMPORAL)
+    prepareTemporalCamera(gbufferModelViewInverse, sun);
+    #endif
+    #if defined(TAA_ENABLED) && defined(CLOUD_PROTOTYPE) && defined(CLOUD_GAME_TIME)
     int tick = cloudTick();
     int delta = frameBlock.temporal.z > 0.5 ? cloudTickDelta(tick,frameBlock.cloudClock.x) : 0;
     frameBlock.cloudClock = ivec4(tick,delta,0,0);
-    #endif
     #endif
     vec3 light = normalize(mat3(gbufferModelViewInverse)*shadowLightPosition);
     bool lunar = dot(light,sun) < 0.0;

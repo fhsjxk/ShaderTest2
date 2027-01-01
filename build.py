@@ -34,6 +34,10 @@ RENDER_TARGETS = {
     21: RT("RT_FROXEL", size="0.154 0.83"),
     23: RT("RT_GHOSTS", size="0.5 0.5"),
     24: RT("RT_CELESTIAL", size="1024 512"),
+    25: RT("RT_PLANET", size="512 128"),
+    26: RT("RT_GI_HISTORY", size="0.5 0.5"),
+    27: RT("RT_GI_REPROJECTED", size="0.5 0.5"),
+    28: RT("RT_GI_METADATA", "RGBA8", "0.5 0.5"),
 }
 for level, slot in enumerate(BLOOM_CHAIN[1:], 1):
     scale = f"{0.5 ** level:.24f}".rstrip("0")
@@ -56,6 +60,8 @@ GBUFFER_VARIANTS = {
 COMPUTE = {
     "setup1": "setup/exposure_init",
     "setup2": "setup/environment_brdf",
+    "setup3": "setup/gi_probes",
+    "begin": "begin/gi_clear",
     "prepare1": "prepare/transmittance_lut",
     "prepare2": "prepare/multiscat",
     "prepare3": "prepare/skyview",
@@ -67,8 +73,12 @@ COMPUTE = {
     "prepare8": "prepare/sky_specular",
     "prepare9": "prepare/moon",
     "deferred": "deferred/gtao",
+    "deferred_a": "deferred/gi_probes",
     "deferred1": "deferred/sky",
     "deferred1_a": "deferred/gtao_resolve",
+    "deferred1_b": "deferred/gi_visibility",
+    "deferred1_c": "deferred/gi_rsm",
+    "deferred1_d": "deferred/gi_denoise",
     "deferred2": "deferred/lighting",
     "composite": "composite/taa",
     "composite_a": "composite/volume_integrate",

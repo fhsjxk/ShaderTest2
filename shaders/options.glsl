@@ -60,7 +60,7 @@
 #define ATM_MULTISCATTERING
 // Fraction of aerial multiple scattering retained in full terrain shadow.
 #define ATM_MS_SHADOW_AO
-#define ATM_MS_SHADOW_FACTOR 0.5 // [0.0 0.1 0.2 0.25 0.3 0.4 0.5 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
+#define ATM_MS_SHADOW_FACTOR 0.4 // [0.0 0.1 0.2 0.25 0.3 0.4 0.5 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
 #define AEROSOL_DENSITY_MULT 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0 2.5 3.0 4.0]
 #define AEROSOL_HEIGHT_STRETCH 1.0 // [0.5 0.65 0.8 1.0 1.25 1.5 2.0]
 #define ATM_OZONE 1.0 // [0.0 0.25 0.5 0.75 1.0 1.25 1.5 2.0]
@@ -97,12 +97,15 @@
 
 // Screen-space sky visibility. Temporal sampling requires terrain TAA.
 // Independent deferred sky diffuse controls.
+#define RSM_GI
+#define RSM_FAR
+#define RSM_TEMPORAL
 //#define LIGHTING_DIRECT_SPECULAR
 //#define LIGHTING_INDIRECT_SPECULAR
 #define SKY_SHADOW_MULTIPLIER
 #define SKY_CIRCUMSOLAR_SH
 #define SKY_LIGHT_EXPONENT 3.0 // [1.0 1.5 2.0 2.2 2.5 3.0 3.5 4.0 5.0 6.0]
-#define SKY_SHADOW_FACTOR 0.65 // [0.0 0.25 0.5 0.6 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
+#define SKY_SHADOW_FACTOR 0.7 // [0.0 0.25 0.5 0.6 0.7 0.75 0.8 0.85 0.9 0.95 1.0]
 
 #define VANILLA_AO_STRENGTH 0.5 // [0.0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1.0]
 // Sky diffuse visibility: minimum, smooth minimum, product.
@@ -116,7 +119,7 @@
 #define MATERIAL_WET_DARKENING 0.45 // [0.0 0.2 0.3 0.4 0.45 0.5 0.6 0.8]
 #define MATERIAL_WET_SMOOTHING 0.32 // [0.0 0.16 0.24 0.32 0.4 0.5 0.6]
 #define PUDDLE_ROUGHNESS 0.10 // [0.04 0.06 0.08 0.10 0.15 0.2 0.3]
-#define BLOCK_LIGHT_LUX 5000.0 // [0.0 20.0 100.0 500.0 1000.0 2000.0 5000.0 10000.0]
+#define BLOCK_LIGHT_LUX 0.0 // [0.0 20.0 100.0 500.0 1000.0 2000.0 5000.0 10000.0]
 
 // Opaque terrain. Retroreflection redistributes a fraction of diffuse light.
 #define GRASS_RETRO_WEIGHT 0.2 // [0.0 0.02 0.04 0.06 0.08 0.10 0.12 0.16 0.2 0.3]

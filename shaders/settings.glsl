@@ -1,6 +1,16 @@
 #ifndef SETTINGS
 #define SETTINGS
 
+#ifdef RSM_GI
+#undef FAKE_GI_ENABLED
+#ifdef RSM_FAR
+#define USE_RSM_FAR
+#endif
+#ifdef RSM_TEMPORAL
+#define USE_RSM_TEMPORAL
+#endif
+#endif
+
 // Iris built-in constants. Values that must agree with the pack layout live in
 // build.py (RENDER_TARGETS) and shaders.properties (custom images).
 
@@ -28,6 +38,14 @@ const bool shadowHardwareFiltering = true;
 
 const vec4 {{RT_HDR}}ClearColor = vec4(0.0, 0.0, 0.0, 1.0);
 
+#ifdef RSM_GI
+const float voxelDistance = 64.0;
+/*
+const int shadowcolor0Format = RGBA8;
+const int shadowcolor1Format = RG8;
+*/
+const vec4 shadowcolor0ClearColor = vec4(0.0, 0.0, 0.0, 0.0);
+#endif
 const float shadowDistanceRenderMul = 1.0;
 
 #endif

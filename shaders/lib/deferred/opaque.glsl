@@ -5,6 +5,9 @@
 #include "/lib/utility/color.glsl"
 #include "/lib/water/medium.glsl"
 uniform int isEyeInWater;
+#ifdef RSM_GI
+#include "/lib/gi/resolve.glsl"
+#endif
 #ifdef USE_GTAO
 // Split the two read paths to fit both the 16-sampler and 8-image budgets
 // with hardware PCSS and optional vertex lighting enabled together.
@@ -108,6 +111,11 @@ DeferredSurface readSurfaceInputs(ivec2 pixelCoordinate, vec2 uv, float depth, v
     #endif
     #ifdef LIGHTING_INDIRECT_SPECULAR
     s.lighting.reflectionVisibility = skyReflectionWeight(s.skylight) * vanillaAO;
+    #endif
+    #ifdef RSM_GI
+    s.lighting.bounce = vec3(0);
+    if (!distant && s.viewDistance < shadowDistance)
+        s.lighting.bounce = resolveRSM(pixelCoordinate, s.lighting.N, s.viewPosition);
     #endif
     s.lighting.blockLight = saturate(lightmap.r);
     s.lighting.skyIrradiance = vec3(0);

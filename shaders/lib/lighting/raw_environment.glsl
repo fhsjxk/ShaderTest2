@@ -20,15 +20,32 @@ vec4 sampleRawEnvironment(vec3 direction, int layer, vec3 sun, float altitudeKm)
     #endif
 }
 
+#ifdef RSM_GI
+uniform sampler2D {{RT_PLANET}};
+#endif
+
 // SH quadrature already knows the folded SkyView coordinates. Avoid
 // inverting the direction mapping for every clear-sky sample.
 vec3 sampleSkyQuadrature(vec3 direction, float meridianU, float signedRow)
 {
-    #ifdef CLOUD_PROTOTYPE
-    return cloudEnvironment({{RT_ENVIRONMENT}}, direction, 1).rgb;
-    #else
     float v = 0.5 + 0.5 * sign(signedRow) * sqrt(abs(signedRow));
-    return sampleSkyViewUnit(sampler_skyview, vec2(meridianU, v), 1);
+    #ifdef CLOUD_PROTOTYPE
+    vec4 env = cloudEnvironment({{RT_ENVIRONMENT}}, direction, 1);
+    #else
+    vec4 env = vec4(sampleSkyViewUnit(sampler_skyview, vec2(meridianU, v), 1), 1);
     #endif
+    #ifdef RSM_GI
+    if (signedRow > 0.0)
+    {
+        // Match SkyView's texel centres. Cloud alpha approximates the
+        // surviving ground contribution through the low-frequency cloud layer.
+        vec2 texel = vec2(meridianU, v) * vec2(SKY_SIZE - 1) + 0.5;
+        texel.y -= float(SKY_SIZE.y / 2);
+        vec2 size = vec2(textureSize({{RT_PLANET}}, 0));
+        vec2 uv = clamp(texel, vec2(0.5), size - 0.5) / size;
+        env.rgb = max(env.rgb - env.a * textureLod({{RT_PLANET}}, uv, 0.0).rgb, vec3(0));
+    }
+    #endif
+    return env.rgb;
 }
 #endif

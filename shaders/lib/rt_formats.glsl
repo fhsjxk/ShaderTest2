@@ -9,6 +9,10 @@ const bool colortex5Clear = false;
 const bool colortex16Clear = false;
 const bool colortex17Clear = false;
 const bool colortex24Clear = false;
+const bool colortex25Clear = false;
+const bool colortex26Clear = false;
+const bool colortex27Clear = false;
+const bool colortex28Clear = false;
 
 // Optional full-resolution terrain lighting, after the ten bloom levels.
 #ifdef USE_VERTEX_LIGHT_BUFFER
